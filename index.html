@@ -154,6 +154,10 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .lotcand button.on{background:#ecebfa}.lotcand button.full small{color:#b00020;font-weight:bold}
 .loterr{margin-top:8px;padding:10px 12px;border-radius:10px;font-weight:bold;font-size:15px;line-height:1.6}
 .loterr.ng{background:#ffebee;color:#b00020;border:2px solid #d50000}.loterr.warn{background:#fff8e1;color:#7a5a00;border:2px solid #f9a825}.loterr.ok{background:#e8f5e9;color:#1b5e20;border:1px solid #a5d6a7;font-weight:normal}
+/* v32：移る前の確認 */
+#dlgChk{padding:0;border:0;background:transparent}#dlgChk .ckdlg{border:4px solid #d50000;width:min(620px,92vw);box-sizing:border-box;border-radius:14px;background:#fff}#dlgChk h3{color:#b00020;font-size:22px;margin:0 0 8px}#dlgChk .mt{font-size:18px;line-height:1.6}
+.ckbtns{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:14px}.ckbtns button{min-height:58px;padding:6px 16px;border-radius:12px;font-size:17px;font-weight:bold;border:2px solid #90a4ae;background:#fff;flex:1 1 160px}
+.ckbtns button small{font-weight:normal;font-size:12px}.ckbtns button.pri{background:#1565c0;color:#fff;border-color:#1565c0}
 /* v14: 入り数・前日の続き */
 .packnote:empty{display:none}
 .packnote{margin-top:8px;padding:8px 12px;border-radius:10px;font-size:15px;line-height:1.6;background:#f3f5f8;color:#37474f}
@@ -461,6 +465,10 @@ tr.bari td{background:#fff3e0}
   <div class="ms">Ada data yang belum diisi</div>
   <div class="bt"><button id="mBack">戻って入力する<br><small style="font-weight:normal">Kembali dan isi</small></button><button id="mGo">このまま進む（あとで入れる）<br><small style="font-weight:normal">Lanjut</small></button></div>
 </div></dialog>
+<dialog id="dlgChk"><div class="dlg ckdlg">
+  <h3 id="ckT"></h3><div class="mt" id="ckB"></div>
+  <div class="ckbtns" id="ckBtns"></div>
+</div></dialog>
 <dialog id="dlgConfirm"><div class="dlg">
   <p id="cfMsg" style="font-size:17px;margin:4px 0 18px;white-space:pre-line"></p>
   <div style="display:flex;justify-content:flex-end;gap:8px"><button id="cfNo">キャンセル</button><button class="pri" id="cfYes">OK</button></div>
@@ -685,8 +693,36 @@ function missStartWarn(){ const O=missOthers().filter(x=>x.i<sel); if(!O.length)
 function missAsk(i,r,m){ return new Promise(res=>{ const d=$("dlgMiss"); $("mTxt").innerHTML=`検査${i+1}（${esc(r.hin)}）<br>${m.join("・")}が入っていません`;
   const done=v=>{ $("mBack").onclick=$("mGo").onclick=null; d.onclose=null; if(d.open) d.close(); res(v); }; $("mBack").onclick=()=>done(false); $("mGo").onclick=()=>done(true); d.onclose=()=>done(false); d.showModal(); }); }
 const _selectRow=selectRow;
-selectRow=async function(i){ const to=(i+NR())%NR(), cur=state.rows[sel], m=missK(cur);
-  if(!VIEW&&to!==sel&&m.length){ const ok=await missAsk(sel,cur,m); if(!ok){ renderMiss(); const k=m[0]==="総数"?"total":"lot"; const el=document.querySelector(`#entryCard [data-k="${k}"]`); if(el){ el.scrollIntoView({block:"center"}); el.focus(); } return; } }
+// v32：次の検査（ほかの行）に移る前に確かめる。直すまで移れない
+//   ロットの未入力・総数（入数）の未入力 → 移れない
+//   ロットが検査日より後 → 移れない ／ その日にこの品番の造型の記録がない → 「直す」か「現品票どおり」
+//   入り数マスターと違う：多い → 直すまで移れない ／ 少ない → 検査途中・製品不足・端数（パレット内残品NG）を選ぶ
+function askChoice(title,html,btns){ return new Promise(res=>{ const d=$("dlgChk"); $("ckT").innerHTML=title; $("ckB").innerHTML=html;
+  $("ckBtns").innerHTML=btns.map(b=>`<button data-ck="${b.k}" class="${b.c||""}">${b.l}${b.s?`<br><small>${b.s}</small>`:""}</button>`).join("");
+  const done=v=>{ d.onclose=null; if(d.open) d.close(); res(v); }; $("ckBtns").onclick=e=>{ const b=e.target.closest("[data-ck]"); if(b) done(b.dataset.ck); }; d.onclose=()=>done("back"); d.showModal(); }); }
+function goField(k){ const el=document.querySelector(`#entryCard [data-k="${k}"]`)||document.querySelector(k==="lot"?'[data-lotv="1"]':'[data-lt="1"]'); if(el){ el.scrollIntoView({block:"center"}); try{ el.focus(); }catch(e){} } }
+async function checkRow(i){ const r=state.rows[i]; if(VIEW||!r||r.bari||r.contFrom||!String(r.hin||"").trim()) return true; lotInit(r);
+  const who=`検査${i+1}（${esc(r.hin)}）`, BACK={k:"back",l:"戻って直す",s:"Kembali dan perbaiki",c:"pri"};
+  const lots=[r.lot1,r.lot2].filter(Boolean);
+  if(!lots.length&&!String(r.lot||"").trim()){ await askChoice("⚠ ロットが入っていません",`${who}<br>現品票のロットを入れてください。<br><span class="id">Lot belum diisi</span>`,[BACK]); goField("lot"); return false; }
+  if(num(r.total)==null){ await askChoice("⚠ 総数（入数）が入っていません",`${who}<br>検査した数（良品の総数）を入れてください。<br><span class="id">Jumlah belum diisi</span>`,[BACK]); goField("total"); return false; }
+  for(const l of lots){ const ld=dateFromLot(l); if(!ld) continue;
+    if(ld>lotMax()){ await askChoice("⚠ ロットが検査日より後です",`${who}<br>ロット <b>${esc(l)}</b> はまだ造型していない日です。ロットを直してください。<br><span class="id">Lot salah</span>`,[BACK]); goField("lot"); return false; }
+    if(r.lotChk===l) continue;
+    const mk=await LotHelp.made(r.hin,ld);
+    if(mk===0){ const k=await askChoice("⚠ ロット間違いかもしれません",`${who}<br>ロット <b>${esc(l)}</b>（${+ld.slice(5,7)}/${+ld.slice(8)}）に、この品番の造型の記録がありません。<br>現品票のロットをもう一度確認してください。<br><span class="id">Tidak ada catatan cetakan untuk lot ini</span>`,
+        [BACK,{k:"ok",l:"現品票どおり（このロットで正しい）",s:"Sesuai label"}]);
+      if(k!=="ok"){ goField("lot"); return false; } r.lotChk=l; touchRow(i); } }
+  const p=packOf(r.hin); if(p&&!r.short&&!r.mid){ const n=num(p.n), t=(num(r.total)||0)+(r.contOf?(num(r.prevTot)||0):0);
+    if(n&&t>n){ await askChoice("⚠ 入り数より多いです",`${who}<br>総数 <b>${t}</b> 個 が、入り数 <b>${n}</b> 個 より <b>${t-n} 個 多い</b>です。数を直してください。<br><span class="id">Lebih banyak dari isi palet</span>`,[BACK]); goField("total"); return false; }
+    if(n&&t<n&&r.pal!=="NG"){ const k=await askChoice("⚠ 入り数に届いていません",`${who}<br>総数 <b>${t}</b> 個 ／ 入り数 <b>${n}</b> 個（<b>${n-t} 個 少ない</b>）<br>どれですか？<br><span class="id">Kurang dari isi palet. Pilih alasannya</span>`,
+        [{k:"mid",l:"⏸ 検査途中",s:"続きは次の日など / Belum selesai"},{k:"short",l:"📦 製品不足",s:"製品が足りない / Produk kurang"},{k:"ng",l:"端数（パレット内残品あり）",s:"Sisa di palet"},{k:"back",l:"数を直す",s:"Perbaiki jumlah",c:"pri"}]);
+      if(k==="back"){ goField("total"); return false; }
+      if(k==="mid"||k==="short"){ r.short=k==="short"; r.mid=k==="mid"; if(!r.en) r.en=nowHM(); } else if(k==="ng") r.pal="NG";
+      touchRow(i); renderEntry(); refreshLight(); toast(k==="mid"?"⏸ 検査途中にしました":k==="short"?"📦 製品不足にしました":"パレット内残品を「NG」（端数）にしました"); } }
+  return true; }
+selectRow=async function(i){ const to=(i+NR())%NR();
+  if(!VIEW&&to!==sel&&!(await checkRow(sel))){ renderMiss(); return; }
   _selectRow(i); };
 function touchRow(i){ if(VIEW) return; state.rows[i].u=Date.now(); if(needInsp()) return; if(ensureRows()) setTimeout(renderChips,0); save(); Sync.queue("row",i); }
 function touchHeader(){ if(VIEW) return; state.hu=Date.now(); if(needInsp()) return; save(); Sync.queue("header",""); }
@@ -1140,7 +1176,9 @@ var LotHelp=(function(){
       await pool(L.map(x=>()=>kLoad(x.date,x.equip)),4); }catch(e){} }
   setTimeout(prefetch,2500); document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") setTimeout(prefetch,1500); });
   let tm=null; function later(){ clearTimeout(tm); tm=setTimeout(render,400); }
-  return {render:later};
+  // v32：その日にその品番を造型したか（造型日報）。わからないときは null
+  async function made(hin,ld){ try{ const n=normHin(hin); let o=await Promise.race([zDay(ld),new Promise(r=>setTimeout(()=>r(null),6000))]); if(!o) return null; if(!o[n]){ const o2=await Promise.race([zDay(ld,true),new Promise(r=>setTimeout(()=>r(null),6000))]); if(o2) o=o2; } return o[n]||0; }catch(e){ return null; } }
+  return {render:later,made};
 })();
 
 // ---- v14：入り数マスター（毎朝、パソコンが「パレット・入り数」のExcelから送ってくる）----
