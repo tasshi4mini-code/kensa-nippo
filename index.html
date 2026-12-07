@@ -721,12 +721,13 @@ async function checkRow(i){ const r=state.rows[i]; if(VIEW||!r||r.bari||r.contFr
       if(k!=="ok"){ goField("lot"); return false; } r.lotChk=l; touchRow(i); } }
   const p=packOf(r.hin); if(p&&!r.short&&!r.mid){ const n=num(p.n), t=(num(r.total)||0)+(r.contOf?(num(r.prevTot)||0):0);
     if(n&&t>n){ await askChoice("⚠ 入り数より多いです",`${who}<br>総数 <b>${t}</b> 個 が、入り数 <b>${n}</b> 個 より <b>${t-n} 個 多い</b>です。数を直してください。<br><span class="id">Lebih banyak dari isi palet</span>`,[BACK]); goField("total"); return false; }
-    if(n&&t<n&&r.pal!=="NG"){ const L=r.contOf?[]:await contCands(i,t,n), cp=L[0]||null, fit=!!(cp&&cp.fit);
+    if(n&&t<n&&r.pal!=="NG"){ const LQ=r.contOf?[]:await contCands(i,t,n,true), L=LQ||[], cp=L[0]||null, fit=!!(cp&&cp.fit);
       const k=await askChoice(fit?"↪ 途中で終わった検査の続きではありませんか？":"⚠ 入り数に届いていません",`${who}<br>総数 <b>${t}</b> 個 ／ 入り数 <b>${n}</b> 個（<b>${n-t} 個 少ない</b>）`+
-        (L.length?`<div class="contbar" style="margin:6px 0">⏸ この品番で「検査途中」のまま終わっている検査が <b>${L.length} 件</b> あります<br>${L.slice(0,3).map(c=>`${contLbl(c)}：途中 ${c.pv}個 ＋ 今日 ${t} ＝ ${c.pv+t}${c.fit?" ✓":""}`).join("<br>")}</div>`:`<div class="subt" style="margin:6px 0;color:#666">（${CONT_DAYS}日前までに、この品番の「検査途中」はありません）</div>`)+`どれですか？<br><span class="id">Kurang dari isi palet. Pilih alasannya</span>`,
-        [...(L.length?[{k:"cont",l:"↪ 途中の続き",s:L.length>1?"日を選ぶ / Pilih tanggal":`${contLbl(cp)}＋今日＝${cp.pv+t} / Lanjutan`,c:fit?"pri":""}]:[]),{k:"mid",l:"⏸ 検査途中",s:"続きは次の日など / Belum selesai"},{k:"short",l:"📦 製品不足",s:"製品が足りない / Produk kurang"},{k:"ng",l:"端数（パレット内残品あり）",s:"Sisa di palet"},{k:"back",l:"数を直す",s:"Perbaiki jumlah",c:fit?"":"pri"}]);
+        (LQ===null?`<div class="subt" style="margin:6px 0;color:#666">（「検査途中」の記録は「↪ 途中の続き」でさがせます）</div>`:L.length?`<div class="contbar" style="margin:6px 0">⏸ この品番で「検査途中」のまま終わっている検査が <b>${L.length} 件</b> あります<br>${L.slice(0,3).map(c=>`${contLbl(c)}：途中 ${c.pv}個 ＋ 今日 ${t} ＝ ${c.pv+t}${c.fit?" ✓":""}`).join("<br>")}</div>`:`<div class="subt" style="margin:6px 0;color:#666">（${CONT_DAYS}日前までに、この品番の「検査途中」はありません）</div>`)+`どれですか？<br><span class="id">Kurang dari isi palet. Pilih alasannya</span>`,
+        [...(LQ===null?[{k:"cont",l:"↪ 途中の続き",s:"さがして選ぶ / Cari"}]:L.length?[{k:"cont",l:"↪ 途中の続き",s:L.length>1?"日を選ぶ / Pilih tanggal":`${contLbl(cp)}＋今日＝${cp.pv+t} / Lanjutan`,c:fit?"pri":""}]:[]),{k:"mid",l:"⏸ 検査途中",s:"続きは次の日など / Belum selesai"},{k:"short",l:"📦 製品不足",s:"製品が足りない / Produk kurang"},{k:"ng",l:"端数（パレット内残品あり）",s:"Sisa di palet"},{k:"back",l:"数を直す",s:"Perbaiki jumlah",c:fit?"":"pri"}]);
       if(k==="back"){ goField("total"); return false; }
-      if(k==="cont"){ const c=await pickCont(i,L,t,n); if(!c) return await checkRow(i); linkCont(i,c); return c.pv+t>=n?true:await checkRow(i); }
+      if(k==="cont"){ let LL=L; if(LQ===null){ toast("検査途中の記録をさがしています…"); LL=await contCands(i,t,n); if(!LL.length){ await askChoice("見つかりません",`${esc(r.hin)} で「検査途中」のまま続きが入っていない検査は、${CONT_DAYS}日前までにありません。`,[{k:"back",l:"OK",c:"pri"}]); return await checkRow(i); } }
+        const c=await pickCont(i,LL,t,n); if(!c) return await checkRow(i); linkCont(i,c); return c.pv+t>=n?true:await checkRow(i); }
       if(k==="mid"||k==="short"){ r.short=k==="short"; r.mid=k==="mid"; if(!r.en) r.en=nowHM(); } else if(k==="ng") r.pal="NG";
       touchRow(i); renderEntry(); refreshLight(); toast(k==="mid"?"⏸ 検査途中にしました":k==="short"?"📦 製品不足にしました":"パレット内残品を「NG」（端数）にしました"); } }
   return true; }
@@ -861,17 +862,30 @@ function linkCont(i,p){ const r=state.rows[i]; r.contOf=`${p.date}|${p.no}|${p.e
 // v34：この品番で「検査途中」のまま続きが入っていない検査（${CONT_DAYS}日前まで・だれの日報でも）
 const CONT_DAYS=21, CC={};
 const contLbl=c=>`${+c.date.slice(5,7)}/${+c.date.slice(8)} ${c.equip} ${c.r.bari?"バリ取り":"検査"}${c.no}`;
-async function contAll(d0){ if(CC[d0]) return CC[d0]; if(!Sync.on()) return [];
+// v35：月まとめ（1か月分を1回で）で読む → 速い。結果は5分おぼえる。開いたときに先に読んでおく
+const CCP={};
+function contAll(d0){ const o=CC[d0]; if(o&&Date.now()-o.at<300000) return Promise.resolve(o.L); if(CCP[d0]) return CCP[d0];
+  return CCP[d0]=contLoad(d0).then(L=>{ CC[d0]={at:Date.now(),L}; return L; }).finally(()=>{ delete CCP[d0]; }); }
+function contReady(d0){ const o=CC[d0]; return o&&Date.now()-o.at<300000?o.L:null; }
+async function contLoad(d0){ if(!Sync.on()) return [];
   const c=Sync.getCfg(), from=new Date(d0+"T00:00"); from.setDate(from.getDate()-CONT_DAYS); const f0=from.toISOString().slice(0,10);
-  const months=[...new Set([d0.slice(0,7),f0.slice(0,7)])]; let days=[]; for(const m of months){ try{ const j=await Sync.list(m); days=days.concat(j.days||[]); }catch(e){} }
-  days=days.filter(x=>x.equip&&x.equip!=="未設定"&&!String(x.date).startsWith("_")&&x.date>=f0&&x.date<=d0&&!(x.date===d0&&x.equip===state.equip));
-  const getRows=async(date,e)=>{ const u=c.syncUrl+(c.syncUrl.includes("?")?"&":"?")+new URLSearchParams({action:"load",token:c.token,date,equip:e}); const j=await (await fetch(u,{redirect:"follow"})).json(); const rows=[]; (j.items||[]).forEach(it=>{ if(it.type==="row") rows[+it.ref]=it.raw||{}; }); return rows; };
-  const P=[], used=new Set(); let k=0;
-  await Promise.all(Array.from({length:6},async()=>{ while(k<days.length){ const x=days[k++]; try{ (await getRows(x.date,x.equip)).forEach((q,n)=>{ if(!q) return; if(q.contOf) used.add(q.contOf); if(q.contFrom){ used.add(q.contFrom); used.add(q.contFrom+"|"+x.equip); }
-      if(x.date<d0&&q.hin&&(q.mid||(q.st&&!q.en&&!q.short))&&!q.contDone) P.push({date:x.date,equip:x.equip,no:n+1,r:q}); }); }catch(e){} } }));
-  return CC[d0]=P.filter(p=>!used.has(`${p.date}|${p.no}|${p.equip}`)); }
-async function contCands(i,t,n){ const r=state.rows[i], h=normHin(r.hin); if(!h||!state) return [];
-  let L=[]; try{ L=await contAll(state.date); }catch(e){}
+  const months=[...new Set([f0.slice(0,7),d0.slice(0,7)])], all=[];   // [{date,equip,rows}]
+  const getRows=async(date,e)=>{ const u=c.syncUrl+(c.syncUrl.includes("?")?"&":"?")+new URLSearchParams({action:"load",token:c.token,date,equip:e}); const j=await (await fetch(u,{redirect:"follow"})).json(); return j.items||[]; };
+  const toRows=items=>{ const rows=[]; (items||[]).forEach(it=>{ if(it.type==="row") rows[+it.ref]=it.raw||{}; }); return rows; };
+  await Promise.all(months.map(async m=>{
+    try{ const j=await (await fetch(c.syncUrl,{method:"POST",body:JSON.stringify({token:c.token,action:"monthData",month:m}),redirect:"follow"})).json();
+      if(j&&j.ok!==false&&j.days){ Object.entries(j.days).forEach(([key,items])=>{ const i=key.indexOf("|"); all.push({date:key.slice(0,i),equip:key.slice(i+1),rows:toRows(items)}); }); return; } }catch(e){}
+    // 月まとめが使えないとき：1日ずつ（6本ずつ同時に）
+    let days=[]; try{ days=(await Sync.list(m)).days||[]; }catch(e){}
+    days=days.filter(x=>x.equip&&x.date>=f0&&x.date<=d0); let k=0;
+    await Promise.all(Array.from({length:6},async()=>{ while(k<days.length){ const x=days[k++]; try{ all.push({date:x.date,equip:x.equip,rows:toRows(await getRows(x.date,x.equip))}); }catch(e){} } })); }));
+  const P=[], used=new Set();
+  all.filter(x=>x.equip&&x.equip!=="未設定"&&!String(x.date).startsWith("_")&&x.date>=f0&&x.date<=d0).forEach(x=>x.rows.forEach((q,n)=>{ if(!q) return;
+    if(q.contOf) used.add(q.contOf); if(q.contFrom){ used.add(q.contFrom); used.add(q.contFrom+"|"+x.equip); }
+    if(x.date<d0&&q.hin&&(q.mid||(q.st&&!q.en&&!q.short))&&!q.contDone) P.push({date:x.date,equip:x.equip,no:n+1,r:q}); }));
+  return P.filter(p=>!used.has(`${p.date}|${p.no}|${p.equip}`)); }
+async function contCands(i,t,n,quick){ const r=state.rows[i], h=normHin(r.hin); if(!h||!state) return quick?null:[];
+  let L=[]; if(quick){ L=contReady(state.date); if(!L){ contAll(state.date).catch(()=>{}); return null; } } else { try{ L=await contAll(state.date); }catch(e){} }
   t=t==null?(num(r.total)||0):t;
   return L.filter(p=>normHin(p.r.hin)===h&&!state.rows.some((x,j)=>j!==i&&x.contOf===`${p.date}|${p.no}|${p.equip}`))
     .map(p=>Object.assign({},p,{pv:(num(p.r.prevTot)||0)+(num(p.r.total)||0)})).map(p=>Object.assign(p,{fit:!!(n&&p.pv+t===n)}))
@@ -890,7 +904,7 @@ $("btnCont").onclick=async()=>{ if(VIEW||needInsp()) return; const i=sel, r=stat
   const c=await pickCont(i,L,t,n); if(!c) return;
   if(rowHasExcept(r)) linkCont(i,c); else applyCont(i,c); };
 // 日付・作業者の切り替え
-function switchDay(){ const d=$("date").value, q=$("equip").value; if(!d||!q) return; load(d,q); sel=Math.max(0,state.rows.findIndex(r=>!rowHas(r))); renderAll(); PEND=[]; renderPend(); setTimeout(loadPend,1200); Promise.resolve(Sync.pull()).then(carryOver); }
+function switchDay(){ const d=$("date").value, q=$("equip").value; if(!d||!q) return; load(d,q); sel=Math.max(0,state.rows.findIndex(r=>!rowHas(r))); renderAll(); PEND=[]; renderPend(); setTimeout(loadPend,1200); setTimeout(()=>{ if(state) contAll(state.date).catch(()=>{}); },1800); Promise.resolve(Sync.pull()).then(carryOver); }
 $("date").addEventListener("change",switchDay);
 $("equip").addEventListener("change",()=>{ if($("equip").value==="__add"){ const n=(prompt("検査員の名前を入れてください")||"").trim(); if(!n){ renderEquipSel(); return; }
     if(!(INSP.list||[]).includes(n)){ INSP={list:[...(INSP.list||[]).filter(Boolean),n],u:Date.now()}; LS.set(APP+":insp",INSP); Sync.queueInsp(); } renderEquipSel(); $("equip").value=n; toast("名前を追加しました（ほかの端末にも出ます）"); }
@@ -1162,7 +1176,8 @@ var LotHelp=(function(){
     if(!force&&c0&&(settled||Date.now()-(c0._at||0)<5*60*1000)) return c0;
     if(zBusy[d]) return zBusy[d];
     zBusy[d]=(async()=>{ const c=await zcfg(); const L=(await zMonth(d.slice(0,7))).filter(x=>x.date===d), o={_at:Date.now()};
-      for(const x of L){ const j=await getJ(c.url,{action:"load",token:c.token,date:d,equip:x.equip||""});
+      const JS=await Promise.all(L.map(x=>getJ(c.url,{action:"load",token:c.token,date:d,equip:x.equip||""})));   // v35：号機を同時に読む
+      for(const j of JS){
         (j.items||[]).forEach(it=>{ if(it.type!=="row") return; const r=it.raw||{}; (r.items||[]).forEach((v,k)=>{ if(!v||!v.hin||v.test) return; const q=num((r.qtyOut||[])[k]); const n=normHin(v.hin); o[n]=(o[n]||0)+(q||0); }); }); }
       ZP[d]=o; const lim=shift(ymdL(new Date()),-DEEP-5); Object.keys(ZP).forEach(k=>{ if(k<lim) delete ZP[k]; }); LS.set(LS2,ZP); zBusy[d]=null; return o; })();
     try{ return await zBusy[d]; }catch(e){ zBusy[d]=null; throw e; } }
@@ -1223,7 +1238,7 @@ var LotHelp=(function(){
   setTimeout(prefetch,2500); document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") setTimeout(prefetch,1500); });
   let tm=null; function later(){ clearTimeout(tm); tm=setTimeout(render,400); }
   // v32：その日にその品番を造型したか（造型日報）。わからないときは null
-  async function made(hin,ld){ try{ const n=normHin(hin); let o=await Promise.race([zDay(ld),new Promise(r=>setTimeout(()=>r(null),6000))]); if(!o) return null; if(!o[n]){ const o2=await Promise.race([zDay(ld,true),new Promise(r=>setTimeout(()=>r(null),6000))]); if(o2) o=o2; } return o[n]||0; }catch(e){ return null; } }
+  async function made(hin,ld){ try{ const n=normHin(hin); let o=await Promise.race([zDay(ld),new Promise(r=>setTimeout(()=>r(null),6000))]); if(!o) return null; if(!o[n]&&Date.now()-(o._at||0)>60000&&(o._at||0)<new Date(shift(ld,3)+"T00:00:00").getTime()){ const o2=await Promise.race([zDay(ld,true),new Promise(r=>setTimeout(()=>r(null),5000))]); if(o2) o=o2; } return o[n]||0; }catch(e){ return null; } }
   return {render:later,made};
 })();
 
@@ -1419,7 +1434,7 @@ sel=Math.max(0,state.rows.findIndex(r=>!rowHas(r)));
 renderAll();
 if(VIEW){ $("viewBadge").hidden=false; document.title="検査日報（閲覧用）"; document.querySelectorAll("#entryCard input,#entryCard textarea,.card input").forEach(el=>el.readOnly=true); }
 if(!VIEW&&!inspList().length) setTimeout(()=>toast("「設定」→「検査員の名前」で5人の名前を登録してください"),800);
-Sync.status(); Sync.flush().then(()=>Sync.pull()).then(()=>{ if(!/[?&]export=/.test(location.search)){ carryOver(); loadPack(); loadInspSeen(); setTimeout(loadPend,1500); } }); Sync.loadMaster(false);
+Sync.status(); Sync.flush().then(()=>Sync.pull()).then(()=>{ if(!/[?&]export=/.test(location.search)){ carryOver(); loadPack(); loadInspSeen(); setTimeout(loadPend,1500); setTimeout(()=>{ if(state) contAll(state.date).catch(()=>{}); },2500); } }); Sync.loadMaster(false);
 const EXP={csv:()=>csvRows(), master:async()=>{ await Sync.loadMaster(true); await SysM.load(); }, load:(d,q)=>load(d,q), empty:()=>!state.rows.some(rowHas)&&!liveEvents().length&&!liveWorks().length, name:()=>"検査日報_"+state.equip.replace(/[\\/:*?"<>|（）() ]/g,"")+"_"+state.date.replace(/-/g,"")+".xlsx"};
 // ---- 自動Excel出力（URL末尾に ?export=開始日..終了日 を付けて開くと、その期間の日報Excelを作って画面に埋め込む）----
 (async function(){
