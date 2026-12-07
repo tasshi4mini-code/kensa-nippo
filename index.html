@@ -869,20 +869,23 @@ function contAll(d0){ const o=CC[d0]; if(o&&Date.now()-o.at<300000) return Promi
 function contReady(d0){ const o=CC[d0]; return o&&Date.now()-o.at<300000?o.L:null; }
 async function contLoad(d0){ if(!Sync.on()) return [];
   const c=Sync.getCfg(), from=new Date(d0+"T00:00"); from.setDate(from.getDate()-CONT_DAYS); const f0=from.toISOString().slice(0,10);
-  const months=[...new Set([f0.slice(0,7),d0.slice(0,7)])], all=[];   // [{date,equip,rows}]
+  const months=[...new Set([f0.slice(0,7),d0.slice(0,7)])], all=[];   // [{date,equip,used,pend}]
   const getRows=async(date,e)=>{ const u=c.syncUrl+(c.syncUrl.includes("?")?"&":"?")+new URLSearchParams({action:"load",token:c.token,date,equip:e}); const j=await (await fetch(u,{redirect:"follow"})).json(); return j.items||[]; };
   const toRows=items=>{ const rows=[]; (items||[]).forEach(it=>{ if(it.type==="row") rows[+it.ref]=it.raw||{}; }); return rows; };
+  const sum=(date,equip,rows)=>{ const used=[], pend=[]; rows.forEach((q,n)=>{ if(!q) return; if(q.contOf) used.push(q.contOf); if(q.contFrom){ used.push(q.contFrom); used.push(q.contFrom+"|"+equip); }
+      if(q.hin&&!q.contDone&&(q.mid||(q.st&&!q.en&&!q.short))) pend.push({no:n+1,r:{hin:q.hin,name:q.name,ok:q.ok,lot:q.lot,lot1:q.lot1,lot2:q.lot2,show2:q.show2,bari:q.bari,st:q.st,en:q.en,total:q.total,prevTot:q.prevTot,mid:q.mid}}); });
+    return {date,equip,used,pend}; };
   await Promise.all(months.map(async m=>{
-    try{ const j=await (await fetch(c.syncUrl,{method:"POST",body:JSON.stringify({token:c.token,action:"monthData",month:m}),redirect:"follow"})).json();
-      if(j&&j.ok!==false&&j.days){ Object.entries(j.days).forEach(([key,items])=>{ const i=key.indexOf("|"); all.push({date:key.slice(0,i),equip:key.slice(i+1),rows:toRows(items)}); }); return; } }catch(e){}
-    // 月まとめが使えないとき：1日ずつ（6本ずつ同時に）
+    try{ const j=await Promise.race([fetch(c.syncUrl,{method:"POST",body:JSON.stringify({token:c.token,action:"monthData",month:m}),redirect:"follow"}).then(r=>r.json()),new Promise(r=>setTimeout(()=>r(null),15000))]);
+      if(j&&j.ok!==false&&j.days){ Object.entries(j.days).forEach(([key,items])=>{ const i=key.indexOf("|"); all.push(sum(key.slice(0,i),key.slice(i+1),toRows(items))); }); return; } }catch(e){}
+    // 月まとめが使えないとき：1日ずつ（6本ずつ同時に）。日報ごとの結果は覚えておき、変わったときだけ読み直す（v36）
     let days=[]; try{ days=(await Sync.list(m)).days||[]; }catch(e){}
-    days=days.filter(x=>x.equip&&x.date>=f0&&x.date<=d0); let k=0;
-    await Promise.all(Array.from({length:6},async()=>{ while(k<days.length){ const x=days[k++]; try{ all.push({date:x.date,equip:x.equip,rows:toRows(await getRows(x.date,x.equip))}); }catch(e){} } })); }));
+    days=days.filter(x=>x.equip&&x.equip!=="未設定"&&x.date>=f0&&x.date<=d0); let k=0;
+    await Promise.all(Array.from({length:6},async()=>{ while(k<days.length){ const x=days[k++], ck=APP+":cpd:"+x.date+"|"+x.equip, old=LS.get(ck,null);
+      if(old&&x.u&&old.u===x.u&&!(x.date===d0&&x.equip===state.equip)){ all.push(old.s); continue; }
+      try{ const sm=sum(x.date,x.equip,toRows(await getRows(x.date,x.equip))); all.push(sm); if(x.u) LS.set(ck,{u:x.u,s:sm}); }catch(e){} } })); }));
   const P=[], used=new Set();
-  all.filter(x=>x.equip&&x.equip!=="未設定"&&!String(x.date).startsWith("_")&&x.date>=f0&&x.date<=d0).forEach(x=>x.rows.forEach((q,n)=>{ if(!q) return;
-    if(q.contOf) used.add(q.contOf); if(q.contFrom){ used.add(q.contFrom); used.add(q.contFrom+"|"+x.equip); }
-    if(x.date<d0&&q.hin&&(q.mid||(q.st&&!q.en&&!q.short))&&!q.contDone) P.push({date:x.date,equip:x.equip,no:n+1,r:q}); }));
+  all.filter(x=>x.equip&&x.equip!=="未設定"&&!String(x.date).startsWith("_")&&x.date>=f0&&x.date<=d0&&!(x.date===d0&&x.equip===state.equip)).forEach(x=>{ x.used.forEach(k=>used.add(k)); if(x.date<d0) x.pend.forEach(q=>P.push({date:x.date,equip:x.equip,no:q.no,r:q.r})); });
   return P.filter(p=>!used.has(`${p.date}|${p.no}|${p.equip}`)); }
 async function contCands(i,t,n,quick){ const r=state.rows[i], h=normHin(r.hin); if(!h||!state) return quick?null:[];
   let L=[]; if(quick){ L=contReady(state.date); if(!L){ contAll(state.date).catch(()=>{}); return null; } } else { try{ L=await contAll(state.date); }catch(e){} }
