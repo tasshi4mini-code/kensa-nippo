@@ -265,6 +265,8 @@ html,body,button,input,select,textarea,label,.chip{touch-action:manipulation}
 .stbtn.short{border:2px solid #6a1b9a;color:#6a1b9a}.stbtn.short.on{background:#6a1b9a;color:#fff}
 .stbtn.mid{border:2px solid #00838f;color:#00838f}.stbtn.mid.on{background:#00838f;color:#fff}
 .stbtn.on .id{color:#fff}
+.stbtn.cont{border:2px solid #7e57c2;color:#4a148c}.stbtn.cont.on{background:#7e57c2;color:#fff}
+.cpick{display:flex;flex-direction:column;gap:6px;margin-top:8px}.cpick button{text-align:left;padding:8px 10px;border:2px solid #7e57c2;border-radius:10px;background:#fff;font-size:15px}.cpick button.fit{background:#ede7f6}.cpick small{color:#555}
 .stnote{margin:6px 0;padding:8px 12px;border-radius:10px;font-weight:bold;font-size:16px}
 .stnote.short{background:#f3e5f5;color:#4a148c;border:2px solid #6a1b9a}.stnote.mid{background:#e0f7fa;color:#006064;border:2px solid #00838f}
 .stnote.cont{background:#e8f5e9;color:#1b5e20;border:2px solid #2e7d32}
@@ -333,6 +335,7 @@ tr.bari td{background:#fff3e0}
       <span class="sp" style="flex:1"></span>
       <button class="stbtn short" id="btnShort">📦 製品不足 <span class="id">Produk kurang</span></button>
       <button class="stbtn mid" id="btnMid">⏸ 検査途中 <span class="id">Belum selesai</span></button>
+      <button class="stbtn cont" id="btnCont">↪ 途中の続き <span class="id">Lanjutan</span></button>
       <button class="baribtn" id="btnBari">✂ バリ取りのみ <span class="id">Hanya buang burr</span></button>
       <button id="btnClearRow">この記録をクリア</button>
     </div>
@@ -702,7 +705,7 @@ const _selectRow=selectRow;
 //   入り数マスターと違う：多い → 直すまで移れない ／ 少ない → 検査途中・製品不足・端数（パレット内残品NG）を選ぶ
 function askChoice(title,html,btns){ return new Promise(res=>{ const d=$("dlgChk"); $("ckT").innerHTML=title; $("ckB").innerHTML=html;
   $("ckBtns").innerHTML=btns.map(b=>`<button data-ck="${b.k}" class="${b.c||""}">${b.l}${b.s?`<br><small>${b.s}</small>`:""}</button>`).join("");
-  const done=v=>{ d.onclose=null; if(d.open) d.close(); res(v); }; $("ckBtns").onclick=e=>{ const b=e.target.closest("[data-ck]"); if(b) done(b.dataset.ck); }; d.onclose=()=>{ if(!d.open) done("back"); }; d.showModal(); }); }   // v33：前のダイアログの閉じる知らせで次のが閉じないように
+  const done=v=>{ d.onclose=null; if(d.open) d.close(); res(v); }; $("ckBtns").onclick=$("ckB").onclick=e=>{ const b=e.target.closest("[data-ck]"); if(b) done(b.dataset.ck); }; d.onclose=()=>{ if(!d.open) done("back"); }; d.showModal(); }); }   // v33：前のダイアログの閉じる知らせで次のが閉じないように
 function goField(k){ const el=document.querySelector(`#entryCard [data-k="${k}"]`)||document.querySelector(k==="lot"?'[data-lotv="1"]':'[data-lt="1"]'); if(el){ el.scrollIntoView({block:"center"}); try{ el.focus(); }catch(e){} } }
 async function checkRow(i){ const r=state.rows[i]; if(VIEW||!r||r.bari||r.contFrom||!String(r.hin||"").trim()) return true; lotInit(r);
   const who=`検査${i+1}（${esc(r.hin)}）`, BACK={k:"back",l:"戻って直す",s:"Kembali dan perbaiki",c:"pri"};
@@ -718,11 +721,12 @@ async function checkRow(i){ const r=state.rows[i]; if(VIEW||!r||r.bari||r.contFr
       if(k!=="ok"){ goField("lot"); return false; } r.lotChk=l; touchRow(i); } }
   const p=packOf(r.hin); if(p&&!r.short&&!r.mid){ const n=num(p.n), t=(num(r.total)||0)+(r.contOf?(num(r.prevTot)||0):0);
     if(n&&t>n){ await askChoice("⚠ 入り数より多いです",`${who}<br>総数 <b>${t}</b> 個 が、入り数 <b>${n}</b> 個 より <b>${t-n} 個 多い</b>です。数を直してください。<br><span class="id">Lebih banyak dari isi palet</span>`,[BACK]); goField("total"); return false; }
-    if(n&&t<n&&r.pal!=="NG"){ const cp=r.contOf?null:await contCand(i); const pv=cp?(num(cp.r.prevTot)||0)+(num(cp.r.total)||0):0, fit=cp&&pv+t===n;
-      const k=await askChoice(fit?"↪ 前日の続きではありませんか？":"⚠ 入り数に届いていません",`${who}<br>総数 <b>${t}</b> 個 ／ 入り数 <b>${n}</b> 個（<b>${n-t} 個 少ない</b>）`+(cp?`<div class="contbar" style="margin:6px 0">⏸ ${cp.date.slice(5).replace("-","/")} ${esc(cp.equip)}さんの検査${cp.no}（${esc(cp.r.hin)}）が「検査途中」です<br>前日まで <b>${pv}</b> ＋ 今日 <b>${t}</b> ＝ <b>${pv+t}</b> 個${fit?" ✓ 入り数ぴったり":""}</div>`:"")+`どれですか？<br><span class="id">Kurang dari isi palet. Pilih alasannya</span>`,
-        [...(cp?[{k:"cont",l:"↪ 前日の続き",s:`前日まで${pv}＋今日${t}＝${pv+t} / Lanjutan kemarin`,c:fit?"pri":""}]:[]),{k:"mid",l:"⏸ 検査途中",s:"続きは次の日など / Belum selesai"},{k:"short",l:"📦 製品不足",s:"製品が足りない / Produk kurang"},{k:"ng",l:"端数（パレット内残品あり）",s:"Sisa di palet"},{k:"back",l:"数を直す",s:"Perbaiki jumlah",c:fit?"":"pri"}]);
+    if(n&&t<n&&r.pal!=="NG"){ const L=r.contOf?[]:await contCands(i,t,n), cp=L[0]||null, fit=!!(cp&&cp.fit);
+      const k=await askChoice(fit?"↪ 途中で終わった検査の続きではありませんか？":"⚠ 入り数に届いていません",`${who}<br>総数 <b>${t}</b> 個 ／ 入り数 <b>${n}</b> 個（<b>${n-t} 個 少ない</b>）`+
+        (L.length?`<div class="contbar" style="margin:6px 0">⏸ この品番で「検査途中」のまま終わっている検査が <b>${L.length} 件</b> あります<br>${L.slice(0,3).map(c=>`${contLbl(c)}：途中 ${c.pv}個 ＋ 今日 ${t} ＝ ${c.pv+t}${c.fit?" ✓":""}`).join("<br>")}</div>`:`<div class="subt" style="margin:6px 0;color:#666">（${CONT_DAYS}日前までに、この品番の「検査途中」はありません）</div>`)+`どれですか？<br><span class="id">Kurang dari isi palet. Pilih alasannya</span>`,
+        [...(L.length?[{k:"cont",l:"↪ 途中の続き",s:L.length>1?"日を選ぶ / Pilih tanggal":`${contLbl(cp)}＋今日＝${cp.pv+t} / Lanjutan`,c:fit?"pri":""}]:[]),{k:"mid",l:"⏸ 検査途中",s:"続きは次の日など / Belum selesai"},{k:"short",l:"📦 製品不足",s:"製品が足りない / Produk kurang"},{k:"ng",l:"端数（パレット内残品あり）",s:"Sisa di palet"},{k:"back",l:"数を直す",s:"Perbaiki jumlah",c:fit?"":"pri"}]);
       if(k==="back"){ goField("total"); return false; }
-      if(k==="cont"){ linkCont(i,cp); return pv+t>=n?true:await checkRow(i); }
+      if(k==="cont"){ const c=await pickCont(i,L,t,n); if(!c) return await checkRow(i); linkCont(i,c); return c.pv+t>=n?true:await checkRow(i); }
       if(k==="mid"||k==="short"){ r.short=k==="short"; r.mid=k==="mid"; if(!r.en) r.en=nowHM(); } else if(k==="ng") r.pal="NG";
       touchRow(i); renderEntry(); refreshLight(); toast(k==="mid"?"⏸ 検査途中にしました":k==="short"?"📦 製品不足にしました":"パレット内残品を「NG」（端数）にしました"); } }
   return true; }
@@ -811,7 +815,7 @@ function setSt(k){ if(VIEW||needInsp()) return; const r=state.rows[sel]; if(!r.h
   touchRow(sel); renderEntry(); refreshLight();
   toast(on?(k==="short"?"📦 製品不足にしました（製品が足りず、ここで検査終了）":"⏸ 検査途中にしました。翌日この品番を入れると続きから入れられます（今日検査した数を総数に入れてください）"):"もとにもどしました"); }
 $("btnShort").onclick=()=>setSt("short"); $("btnMid").onclick=()=>setSt("mid");
-function renderSt(){ if(!state) return; const r=state.rows[sel]; $("btnShort").classList.toggle("on",!!r.short); $("btnMid").classList.toggle("on",!!r.mid); [$("btnShort"),$("btnMid")].forEach(b=>b.disabled=VIEW||!!r.bari);
+function renderSt(){ if(!state) return; const r=state.rows[sel]; $("btnShort").classList.toggle("on",!!r.short); $("btnMid").classList.toggle("on",!!r.mid); $("btnCont").classList.toggle("on",!!r.contOf); $("btnCont").disabled=VIEW||!!r.bari; [$("btnShort"),$("btnMid")].forEach(b=>b.disabled=VIEW||!!r.bari);
   let n=$("stNote"); if(!n){ n=document.createElement("div"); n.id="stNote"; $("btnBari").closest(".eh").after(n); }
   n.hidden=!(r.short||r.mid); n.className="stnote "+(r.short?"short":"mid");
   n.innerHTML=r.short?"📦 製品不足：製品が足りず、この検査はここで終わりました（入り数に足りなくてもOK） / Produk kurang":r.mid?"⏸ 検査途中：総数には<b>今日検査した数</b>を入れてください。翌日この品番を入れると続きから入れられます（集計で重なりません） / Lanjut besok":""; }
@@ -854,21 +858,37 @@ function applyCont(i,p){ const r=state.rows[i]; ["hin","name","ok","lot","lot1",
 // v33：今の数・ロットはそのままで、前日の検査途中につなぐ（あとから気づいたとき）
 function linkCont(i,p){ const r=state.rows[i]; r.contOf=`${p.date}|${p.no}|${p.equip}`; r.contNote=`${p.date.slice(5).replace("-","/")} ${p.equip} ${p.r.bari?"バリ取り":"検査"}${p.no}`;
   r.prevTot=String((num(p.r.prevTot)||0)+(num(p.r.total)||0)); r.mid=false; r.short=false; p.done=true; touchRow(i); renderAll(); renderPend(); toast(`↪ ${r.contNote} の続きにしました（前日まで ${r.prevTot}＋今日 ${num(r.total)||0}）`); }
-// v33：この行の品番で、前の日に「検査途中」のまま続きが入っていないもの（どの日の日報でも）
-const CC={};
-async function contCand(i){ const r=state.rows[i], h=normHin(r.hin); if(!h||!state) return null;
-  const free=L=>L.find(p=>!p.done&&normHin(p.r.hin)===h&&!state.rows.some((x,j)=>j!==i&&x.contOf===`${p.date}|${p.no}|${p.equip}`))||null;
-  if(state.date===todayStr()&&PEND.length) return free(PEND);
-  if(!Sync.on()) return null; const d0=state.date;
-  try{ if(!CC[d0]){ const c=Sync.getCfg(), months=[d0.slice(0,7)]; { let [y,m]=d0.slice(0,7).split("-").map(Number); m--; if(m<1){ m=12; y--; } months.push(`${y}-${String(m).padStart(2,"0")}`); }
-      let days=[]; for(const m of months){ const j=await Sync.list(m); days=days.concat(j.days||[]); }
-      days=days.filter(x=>x.equip&&x.equip!=="未設定"&&!String(x.date).startsWith("_"));
-      const prev=days.filter(x=>x.date<d0).map(x=>x.date).sort().pop(); if(!prev) return null;
-      const getRows=async(date,e)=>{ const u=c.syncUrl+(c.syncUrl.includes("?")?"&":"?")+new URLSearchParams({action:"load",token:c.token,date,equip:e}); const j=await (await fetch(u,{redirect:"follow"})).json(); const rows=[]; (j.items||[]).forEach(it=>{ if(it.type==="row") rows[+it.ref]=it.raw||{}; }); return rows; };
-      const P=[]; for(const x of days.filter(x=>x.date===prev)){ try{ (await getRows(prev,x.equip)).forEach((q,k)=>{ if(q&&q.hin&&(q.mid||(q.st&&!q.en&&!q.short))&&!q.contDone) P.push({date:prev,equip:x.equip,no:k+1,r:q}); }); }catch(e){} }
-      const used=new Set(); for(const x of days.filter(x=>x.date===d0&&x.equip!==state.equip)){ try{ (await getRows(d0,x.equip)).forEach(q=>{ if(q&&q.contOf) used.add(q.contOf); }); }catch(e){} }
-      CC[d0]=P.filter(p=>!used.has(`${p.date}|${p.no}|${p.equip}`)); }
-    return free(CC[d0]); }catch(e){ return null; } }
+// v34：この品番で「検査途中」のまま続きが入っていない検査（${CONT_DAYS}日前まで・だれの日報でも）
+const CONT_DAYS=21, CC={};
+const contLbl=c=>`${+c.date.slice(5,7)}/${+c.date.slice(8)} ${c.equip} ${c.r.bari?"バリ取り":"検査"}${c.no}`;
+async function contAll(d0){ if(CC[d0]) return CC[d0]; if(!Sync.on()) return [];
+  const c=Sync.getCfg(), from=new Date(d0+"T00:00"); from.setDate(from.getDate()-CONT_DAYS); const f0=from.toISOString().slice(0,10);
+  const months=[...new Set([d0.slice(0,7),f0.slice(0,7)])]; let days=[]; for(const m of months){ try{ const j=await Sync.list(m); days=days.concat(j.days||[]); }catch(e){} }
+  days=days.filter(x=>x.equip&&x.equip!=="未設定"&&!String(x.date).startsWith("_")&&x.date>=f0&&x.date<=d0&&!(x.date===d0&&x.equip===state.equip));
+  const getRows=async(date,e)=>{ const u=c.syncUrl+(c.syncUrl.includes("?")?"&":"?")+new URLSearchParams({action:"load",token:c.token,date,equip:e}); const j=await (await fetch(u,{redirect:"follow"})).json(); const rows=[]; (j.items||[]).forEach(it=>{ if(it.type==="row") rows[+it.ref]=it.raw||{}; }); return rows; };
+  const P=[], used=new Set(); let k=0;
+  await Promise.all(Array.from({length:6},async()=>{ while(k<days.length){ const x=days[k++]; try{ (await getRows(x.date,x.equip)).forEach((q,n)=>{ if(!q) return; if(q.contOf) used.add(q.contOf); if(q.contFrom){ used.add(q.contFrom); used.add(q.contFrom+"|"+x.equip); }
+      if(x.date<d0&&q.hin&&(q.mid||(q.st&&!q.en&&!q.short))&&!q.contDone) P.push({date:x.date,equip:x.equip,no:n+1,r:q}); }); }catch(e){} } }));
+  return CC[d0]=P.filter(p=>!used.has(`${p.date}|${p.no}|${p.equip}`)); }
+async function contCands(i,t,n){ const r=state.rows[i], h=normHin(r.hin); if(!h||!state) return [];
+  let L=[]; try{ L=await contAll(state.date); }catch(e){}
+  t=t==null?(num(r.total)||0):t;
+  return L.filter(p=>normHin(p.r.hin)===h&&!state.rows.some((x,j)=>j!==i&&x.contOf===`${p.date}|${p.no}|${p.equip}`))
+    .map(p=>Object.assign({},p,{pv:(num(p.r.prevTot)||0)+(num(p.r.total)||0)})).map(p=>Object.assign(p,{fit:!!(n&&p.pv+t===n)}))
+    .sort((a,b)=>(b.fit-a.fit)||b.date.localeCompare(a.date)||(a.no-b.no)); }
+// どの日の続きか選ぶ（1件でも確かめる）
+async function pickCont(i,L,t,n){ if(!L.length) return null; const r=state.rows[i];
+  const k=await askChoice("↪ どの検査の続きですか？",`検査${i+1}（${esc(r.hin)}）今日 <b>${t}</b> 個${n?`／入り数 ${n} 個`:""}<br><span class="id">Pilih lanjutan dari tanggal berapa</span>`+
+    `<div class="cpick">${L.map((c,j)=>`<button data-ck="${j}" class="${c.fit?"fit":""}"><b>${esc(contLbl(c))}</b>${c.fit?" ✓ 入り数ぴったり":""}<br><small>ロット ${esc([c.r.lot1||c.r.lot,c.r.lot2].filter(Boolean).join("・"))}　${esc(c.r.st||"")}〜${esc(c.r.en||"")}　途中まで ${c.pv}個 ＋ 今日 ${t} ＝ ${c.pv+t}個</small></button>`).join("")}</div>`,
+    [{k:"back",l:"もどる",s:"Kembali"}]);
+  return k==="back"?null:L[+k]||null; }
+$("btnCont").onclick=async()=>{ if(VIEW||needInsp()) return; const i=sel, r=state.rows[i];
+  if(r.contOf){ if(await askConfirm(`この記録は ${r.contNote||"前の日"} の続きになっています。\n続きをやめますか？（数・ロットはそのまま）`)){ r.contOf=""; r.contNote=""; r.prevTot=""; touchRow(i); renderAll(); toast("続きをやめました"); } return; }
+  if(!String(r.hin||"").trim()){ toast("先に品番を入れてください"); return; }
+  toast("検査途中の記録をさがしています…"); const t=num(r.total)||0, p=packOf(r.hin), n=p?num(p.n):null, L=await contCands(i,t,n);
+  if(!L.length){ await askChoice("見つかりません",`${esc(r.hin)} で「検査途中」のまま続きが入っていない検査は、${CONT_DAYS}日前までにありません。<br><span class="id">Tidak ditemukan</span>`,[{k:"back",l:"OK",c:"pri"}]); return; }
+  const c=await pickCont(i,L,t,n); if(!c) return;
+  if(rowHasExcept(r)) linkCont(i,c); else applyCont(i,c); };
 // 日付・作業者の切り替え
 function switchDay(){ const d=$("date").value, q=$("equip").value; if(!d||!q) return; load(d,q); sel=Math.max(0,state.rows.findIndex(r=>!rowHas(r))); renderAll(); PEND=[]; renderPend(); setTimeout(loadPend,1200); Promise.resolve(Sync.pull()).then(carryOver); }
 $("date").addEventListener("change",switchDay);
