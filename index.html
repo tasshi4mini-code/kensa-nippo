@@ -166,6 +166,9 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .packnote.ok{background:#e8f5e9;color:#1b5e20}
 .contbar{flex-basis:100%;background:#ede7f6;color:#4a148c;border:2px solid #7e57c2;border-radius:10px;padding:6px 10px;font-weight:bold;font-size:14px}
 .contbar[hidden]{display:none}
+.chip .stt.cont{color:#4a148c;background:#ede7f6;border-radius:6px;padding:0 4px}
+tr.cont td{background:#f6f1fd}.ctag{display:inline-block;background:#7e57c2;color:#fff;border-radius:6px;padding:0 5px;font-size:11px;font-weight:bold;white-space:nowrap}.csum{font-size:11px;color:#4a148c;white-space:nowrap;font-weight:normal}
+/* v33：前日の続きをわかりやすく */
 #entryCard.jumpflash{animation:jumpfl 1s ease-in-out 3;outline:4px solid #ff9800;outline-offset:2px}
 @keyframes jumpfl{50%{outline-color:transparent}}
 </style>
@@ -591,7 +594,7 @@ function renderEquipSel(){ const list=inspList(), cur=state?state.equip:defaultE
   $("equip").style.outline=cur===NOSEL?"3px solid #ffeb3b":""; }
 function needInsp(){ if(state.equip!==NOSEL) return false; toast("先に画面上の「作業者」で自分の名前を選んでください / Pilih nama Anda dulu"); $("equip").focus(); return true; }
 function renderChips(){ $("chips").innerHTML=state.rows.map((r,i)=>r.bari?`<button class="chip bari ${ngOf(r)?"ng":""} ${i===sel?"sel":""}" data-i="${i}">✂バリ取り${i+1}<small>${esc(r.hin||"－")}${ngOf(r)?" NG"+ngOf(r):""}</small></button>`
-    :`<button class="chip ${missShow(i)?"miss":(isBad(r)?"ng":(rowHas(r)?"filled":""))} ${i===sel?"sel":""}" data-i="${i}">検査${i+1}<small>${esc(r.hin||"－")}</small>${stTxt(r)?`<span class="stt">${stTxt(r)}</span>`:""}</button>`).join(""); }
+    :`<button class="chip ${missShow(i)?"miss":(isBad(r)?"ng":(rowHas(r)?"filled":""))} ${i===sel?"sel":""}" data-i="${i}">検査${i+1}<small>${esc(r.hin||"－")}</small>${stTxt(r)?`<span class="stt ${r.contOf&&!r.mid&&!r.short?"cont":""}">${r.contOf&&!r.mid&&!r.short?"↪ 前日の続き":stTxt(r)}</span>`:""}</button>`).join(""); }
 function renderHeader(){ $("date").value=state.date; renderEquipSel(); $("inspName").textContent=state.equip; $("confirmBy").value=state.confirmBy; renderMasterStat(); }
 function renderMasterStat(){ const n=MIDX.length, at=MASTER.at?new Date(MASTER.at):null;
   const t=n?`品番マスター：${n}件` + (at?`（${at.getMonth()+1}/${at.getDate()} ${at.getHours()}:${String(at.getMinutes()).padStart(2,"0")} 読込）`:"") : "品番マスターが未登録です（設定 → マスターをExcelから更新）";
@@ -641,8 +644,8 @@ function renderTable(){
   $("thead").innerHTML=TH.map(t=>`<th>${t}</th>`).join("");
   const out=[]; let tt=0, tn=0, tbn=0; const td={}; DEFK.forEach(k=>td[k]=0);
   state.rows.forEach((r,i)=>{ if(!rowHas(r)) return; const n=ngOf(r); if(!r.bari) tt+=num(r.total)||0; else tbn+=n; tn+=n; DEFK.forEach(k=>td[k]+=num(r.d[k])||0);
-    out.push(`<tr data-i="${i}" class="${i===sel?"sel":""} ${r.bari?"bari":""}"><td class="no"><b>${i+1}</b></td><td class="${r.pal==="NG"?"jNG":""}">${esc(r.pal)}</td><td style="white-space:nowrap">${esc(r.st)}${(r.st||r.en)?"〜":""}${esc(r.en)}</td><td style="white-space:nowrap">${r.lot2?`${esc(r.lot1)} <small>(${esc(r.t1||0)})</small><br>${esc(r.lot2)} <small>(${esc(r.t2||0)})</small>`:esc(r.lot)}</td>`+
-      `<td style="white-space:nowrap" class="${missShow(i)?"miss":""}">${missShow(i)?"⚠ ":""}${esc(r.hin)}${missShow(i)?`<br><small>${missK(r).join("・")}がありません</small>`:""}${r.hin&&!r.ok&&MIDX.length?' <span style="color:#c62828">*</span>':""}</td><td>${esc(r.name)}</td><td><b>${r.bari?'<span style="color:#ef6c00">✂バリ取り</span>':esc(r.total)}</b></td>`+
+    out.push(`<tr data-i="${i}" class="${i===sel?"sel":""} ${r.bari?"bari":""} ${r.contOf?"cont":""}"><td class="no"><b>${i+1}</b>${r.contOf?'<br><span class="ctag">↪続き</span>':""}</td><td class="${r.pal==="NG"?"jNG":""}">${esc(r.pal)}</td><td style="white-space:nowrap">${esc(r.st)}${(r.st||r.en)?"〜":""}${esc(r.en)}</td><td style="white-space:nowrap">${r.lot2?`${esc(r.lot1)} <small>(${esc(r.t1||0)})</small><br>${esc(r.lot2)} <small>(${esc(r.t2||0)})</small>`:esc(r.lot)}</td>`+
+      `<td style="white-space:nowrap" class="${missShow(i)?"miss":""}">${missShow(i)?"⚠ ":""}${esc(r.hin)}${missShow(i)?`<br><small>${missK(r).join("・")}がありません</small>`:""}${r.hin&&!r.ok&&MIDX.length?' <span style="color:#c62828">*</span>':""}</td><td>${esc(r.name)}</td><td><b>${r.bari?'<span style="color:#ef6c00">✂バリ取り</span>':esc(r.total)}</b>${contSum(r)?`<br><span class="csum">${contSum(r)}</span>`:""}</td>`+
       DEFK.map(k=>`<td class="${num(r.d[k])?(k==="ware"?"jNG":"warn"):""}">${num(r.d[k])?r.d[k]:""}</td>`).join("")+
       `<td class="${n?"jNG":""}"><b>${n||""}</b></td><td>${rateTxt(r)}</td><td>${esc(r.freq)}</td><td>${esc(fixTxt(r))}</td><td style="text-align:left">${esc(r.note)}</td></tr>`); });
   $("tbody").innerHTML=(out.length?out.join(""):`<tr><td colspan="${TH.length}" class="small" style="padding:12px">まだ入力がありません</td></tr>`)+
@@ -674,7 +677,7 @@ function refreshLight(){ renderChips(); renderTable(); updateMarks(); }
 function toast(m){ const t=$("toast"); t.textContent=m; t.classList.add("show"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("show"),2600); }
 function askConfirm(msg){ return new Promise(res=>{ const d=$("dlgConfirm"); $("cfMsg").textContent=msg;
   const done=v=>{ $("cfYes").onclick=$("cfNo").onclick=null; d.onclose=null; if(d.open) d.close(); res(v); };
-  $("cfYes").onclick=()=>done(true); $("cfNo").onclick=()=>done(false); d.onclose=()=>done(false); d.showModal(); }); }
+  $("cfYes").onclick=()=>done(true); $("cfNo").onclick=()=>done(false); d.onclose=()=>{ if(!d.open) done(false); }; d.showModal(); }); }
 function nowHM(){ const d=new Date(); return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); }
 function selectRow(i){ hideSugg(); curLot=1; sel=(i+NR())%NR(); renderChips(); renderEntry(); renderTable(); }
 // ---- v26：総数・ロットが入っていない（不備）検査を、品番を赤くして知らせる。次の製品に移るときは警告 ----
@@ -699,7 +702,7 @@ const _selectRow=selectRow;
 //   入り数マスターと違う：多い → 直すまで移れない ／ 少ない → 検査途中・製品不足・端数（パレット内残品NG）を選ぶ
 function askChoice(title,html,btns){ return new Promise(res=>{ const d=$("dlgChk"); $("ckT").innerHTML=title; $("ckB").innerHTML=html;
   $("ckBtns").innerHTML=btns.map(b=>`<button data-ck="${b.k}" class="${b.c||""}">${b.l}${b.s?`<br><small>${b.s}</small>`:""}</button>`).join("");
-  const done=v=>{ d.onclose=null; if(d.open) d.close(); res(v); }; $("ckBtns").onclick=e=>{ const b=e.target.closest("[data-ck]"); if(b) done(b.dataset.ck); }; d.onclose=()=>done("back"); d.showModal(); }); }
+  const done=v=>{ d.onclose=null; if(d.open) d.close(); res(v); }; $("ckBtns").onclick=e=>{ const b=e.target.closest("[data-ck]"); if(b) done(b.dataset.ck); }; d.onclose=()=>{ if(!d.open) done("back"); }; d.showModal(); }); }   // v33：前のダイアログの閉じる知らせで次のが閉じないように
 function goField(k){ const el=document.querySelector(`#entryCard [data-k="${k}"]`)||document.querySelector(k==="lot"?'[data-lotv="1"]':'[data-lt="1"]'); if(el){ el.scrollIntoView({block:"center"}); try{ el.focus(); }catch(e){} } }
 async function checkRow(i){ const r=state.rows[i]; if(VIEW||!r||r.bari||r.contFrom||!String(r.hin||"").trim()) return true; lotInit(r);
   const who=`検査${i+1}（${esc(r.hin)}）`, BACK={k:"back",l:"戻って直す",s:"Kembali dan perbaiki",c:"pri"};
@@ -715,9 +718,11 @@ async function checkRow(i){ const r=state.rows[i]; if(VIEW||!r||r.bari||r.contFr
       if(k!=="ok"){ goField("lot"); return false; } r.lotChk=l; touchRow(i); } }
   const p=packOf(r.hin); if(p&&!r.short&&!r.mid){ const n=num(p.n), t=(num(r.total)||0)+(r.contOf?(num(r.prevTot)||0):0);
     if(n&&t>n){ await askChoice("⚠ 入り数より多いです",`${who}<br>総数 <b>${t}</b> 個 が、入り数 <b>${n}</b> 個 より <b>${t-n} 個 多い</b>です。数を直してください。<br><span class="id">Lebih banyak dari isi palet</span>`,[BACK]); goField("total"); return false; }
-    if(n&&t<n&&r.pal!=="NG"){ const k=await askChoice("⚠ 入り数に届いていません",`${who}<br>総数 <b>${t}</b> 個 ／ 入り数 <b>${n}</b> 個（<b>${n-t} 個 少ない</b>）<br>どれですか？<br><span class="id">Kurang dari isi palet. Pilih alasannya</span>`,
-        [{k:"mid",l:"⏸ 検査途中",s:"続きは次の日など / Belum selesai"},{k:"short",l:"📦 製品不足",s:"製品が足りない / Produk kurang"},{k:"ng",l:"端数（パレット内残品あり）",s:"Sisa di palet"},{k:"back",l:"数を直す",s:"Perbaiki jumlah",c:"pri"}]);
+    if(n&&t<n&&r.pal!=="NG"){ const cp=r.contOf?null:await contCand(i); const pv=cp?(num(cp.r.prevTot)||0)+(num(cp.r.total)||0):0, fit=cp&&pv+t===n;
+      const k=await askChoice(fit?"↪ 前日の続きではありませんか？":"⚠ 入り数に届いていません",`${who}<br>総数 <b>${t}</b> 個 ／ 入り数 <b>${n}</b> 個（<b>${n-t} 個 少ない</b>）`+(cp?`<div class="contbar" style="margin:6px 0">⏸ ${cp.date.slice(5).replace("-","/")} ${esc(cp.equip)}さんの検査${cp.no}（${esc(cp.r.hin)}）が「検査途中」です<br>前日まで <b>${pv}</b> ＋ 今日 <b>${t}</b> ＝ <b>${pv+t}</b> 個${fit?" ✓ 入り数ぴったり":""}</div>`:"")+`どれですか？<br><span class="id">Kurang dari isi palet. Pilih alasannya</span>`,
+        [...(cp?[{k:"cont",l:"↪ 前日の続き",s:`前日まで${pv}＋今日${t}＝${pv+t} / Lanjutan kemarin`,c:fit?"pri":""}]:[]),{k:"mid",l:"⏸ 検査途中",s:"続きは次の日など / Belum selesai"},{k:"short",l:"📦 製品不足",s:"製品が足りない / Produk kurang"},{k:"ng",l:"端数（パレット内残品あり）",s:"Sisa di palet"},{k:"back",l:"数を直す",s:"Perbaiki jumlah",c:fit?"":"pri"}]);
       if(k==="back"){ goField("total"); return false; }
+      if(k==="cont"){ linkCont(i,cp); return pv+t>=n?true:await checkRow(i); }
       if(k==="mid"||k==="short"){ r.short=k==="short"; r.mid=k==="mid"; if(!r.en) r.en=nowHM(); } else if(k==="ng") r.pal="NG";
       touchRow(i); renderEntry(); refreshLight(); toast(k==="mid"?"⏸ 検査途中にしました":k==="short"?"📦 製品不足にしました":"パレット内残品を「NG」（端数）にしました"); } }
   return true; }
@@ -798,6 +803,8 @@ $("events").addEventListener("click",async e=>{ const d=e.target.dataset.del; if
 $("btnBari").onclick=()=>{ if(VIEW||needInsp()) return; const r=state.rows[sel]; r.bari=!r.bari; if(r.bari&&!r.st) r.st=nowHM(); touchRow(sel); renderEntry(); refreshLight();
   toast(r.bari?"✂ バリ取りのみにしました（総数は入れなくてよい・不良だけ入れる）":"検査にもどしました"); };
 // v28：「製品不足」「検査途中」のボタン
+// v33：前日まで＋今日＝合計
+function contSum(r){ if(!r||!r.contOf) return ""; const pv=num(r.prevTot)||0, t=num(r.total); return `前日まで${pv}＋今日${t==null?"?":t}＝${pv+(t||0)}`; }
 function stTxt(r){ return r.short?"製品不足":r.mid?"検査途中":r.contOf?"前日の続き":""; }
 function setSt(k){ if(VIEW||needInsp()) return; const r=state.rows[sel]; if(!r.hin){ toast("先に品番を入れてください"); return; }
   const on=!r[k]; r.short=false; r.mid=false; r[k]=on; if(on&&!r.en) r.en=nowHM();
@@ -844,6 +851,24 @@ function applyCont(i,p){ const r=state.rows[i]; ["hin","name","ok","lot","lot1",
   r.contOf=`${p.date}|${p.no}|${p.equip}`; r.contNote=`${p.date.slice(5).replace("-","/")} ${p.equip} ${p.r.bari?"バリ取り":"検査"}${p.no}`;
   r.prevTot=String((num(p.r.prevTot)||0)+(num(p.r.total)||0)); r.st=nowHM(); p.done=true;
   sel=i; touchRow(i); renderAll(); renderPend(); toast(`${p.equip}さんの検査${p.no}（${p.r.hin}）の続きを${i+1}番に入れました。前日まで ${r.prevTot} 個。今日検査した数だけ入れてください`); }
+// v33：今の数・ロットはそのままで、前日の検査途中につなぐ（あとから気づいたとき）
+function linkCont(i,p){ const r=state.rows[i]; r.contOf=`${p.date}|${p.no}|${p.equip}`; r.contNote=`${p.date.slice(5).replace("-","/")} ${p.equip} ${p.r.bari?"バリ取り":"検査"}${p.no}`;
+  r.prevTot=String((num(p.r.prevTot)||0)+(num(p.r.total)||0)); r.mid=false; r.short=false; p.done=true; touchRow(i); renderAll(); renderPend(); toast(`↪ ${r.contNote} の続きにしました（前日まで ${r.prevTot}＋今日 ${num(r.total)||0}）`); }
+// v33：この行の品番で、前の日に「検査途中」のまま続きが入っていないもの（どの日の日報でも）
+const CC={};
+async function contCand(i){ const r=state.rows[i], h=normHin(r.hin); if(!h||!state) return null;
+  const free=L=>L.find(p=>!p.done&&normHin(p.r.hin)===h&&!state.rows.some((x,j)=>j!==i&&x.contOf===`${p.date}|${p.no}|${p.equip}`))||null;
+  if(state.date===todayStr()&&PEND.length) return free(PEND);
+  if(!Sync.on()) return null; const d0=state.date;
+  try{ if(!CC[d0]){ const c=Sync.getCfg(), months=[d0.slice(0,7)]; { let [y,m]=d0.slice(0,7).split("-").map(Number); m--; if(m<1){ m=12; y--; } months.push(`${y}-${String(m).padStart(2,"0")}`); }
+      let days=[]; for(const m of months){ const j=await Sync.list(m); days=days.concat(j.days||[]); }
+      days=days.filter(x=>x.equip&&x.equip!=="未設定"&&!String(x.date).startsWith("_"));
+      const prev=days.filter(x=>x.date<d0).map(x=>x.date).sort().pop(); if(!prev) return null;
+      const getRows=async(date,e)=>{ const u=c.syncUrl+(c.syncUrl.includes("?")?"&":"?")+new URLSearchParams({action:"load",token:c.token,date,equip:e}); const j=await (await fetch(u,{redirect:"follow"})).json(); const rows=[]; (j.items||[]).forEach(it=>{ if(it.type==="row") rows[+it.ref]=it.raw||{}; }); return rows; };
+      const P=[]; for(const x of days.filter(x=>x.date===prev)){ try{ (await getRows(prev,x.equip)).forEach((q,k)=>{ if(q&&q.hin&&(q.mid||(q.st&&!q.en&&!q.short))&&!q.contDone) P.push({date:prev,equip:x.equip,no:k+1,r:q}); }); }catch(e){} }
+      const used=new Set(); for(const x of days.filter(x=>x.date===d0&&x.equip!==state.equip)){ try{ (await getRows(d0,x.equip)).forEach(q=>{ if(q&&q.contOf) used.add(q.contOf); }); }catch(e){} }
+      CC[d0]=P.filter(p=>!used.has(`${p.date}|${p.no}|${p.equip}`)); }
+    return free(CC[d0]); }catch(e){ return null; } }
 // 日付・作業者の切り替え
 function switchDay(){ const d=$("date").value, q=$("equip").value; if(!d||!q) return; load(d,q); sel=Math.max(0,state.rows.findIndex(r=>!rowHas(r))); renderAll(); PEND=[]; renderPend(); setTimeout(loadPend,1200); Promise.resolve(Sync.pull()).then(carryOver); }
 $("date").addEventListener("change",switchDay);
@@ -923,8 +948,8 @@ function ref(c,r){ return colName(c)+(r+1); }
 function asVal(v){ if(v===""||v==null) return null; if(typeof v==="number") return v; const s=String(v).trim(); if(/^-?\d+(\.\d+)?$/.test(s)) return parseFloat(s); return s; }
 // style registry
 const XS={fonts:['<font><sz val="11"/><name val="Meiryo UI"/></font>','<font><b/><sz val="11"/><name val="Meiryo UI"/></font>','<font><b/><sz val="11"/><color rgb="FFB00020"/><name val="Meiryo UI"/></font>','<font><b/><sz val="16"/><name val="Meiryo UI"/></font>','<font><sz val="9"/><color rgb="FF5D6778"/><name val="Meiryo UI"/></font>'],
-  fills:{none:0,gray:1,head:2,warn:3,ng:4,off:5,sel:6,bari:7},
-  fillXml:['<fill><patternFill patternType="none"/></fill>','<fill><patternFill patternType="gray125"/></fill>','<fill><patternFill patternType="solid"><fgColor rgb="FFEEF1F6"/></patternFill></fill>','<fill><patternFill patternType="solid"><fgColor rgb="FFFFF3C4"/></patternFill></fill>','<fill><patternFill patternType="solid"><fgColor rgb="FFFFDCDC"/></patternFill></fill>','<fill><patternFill patternType="solid"><fgColor rgb="FFE8EAEE"/></patternFill></fill>','<fill><patternFill patternType="solid"><fgColor rgb="FFE3EEFF"/></patternFill></fill>','<fill><patternFill patternType="solid"><fgColor rgb="FFFFE0B2"/></patternFill></fill>'],
+  fills:{none:0,gray:1,head:2,warn:3,ng:4,off:5,sel:6,bari:7,cont:8},
+  fillXml:['<fill><patternFill patternType="none"/></fill>','<fill><patternFill patternType="gray125"/></fill>','<fill><patternFill patternType="solid"><fgColor rgb="FFEEF1F6"/></patternFill></fill>','<fill><patternFill patternType="solid"><fgColor rgb="FFFFF3C4"/></patternFill></fill>','<fill><patternFill patternType="solid"><fgColor rgb="FFFFDCDC"/></patternFill></fill>','<fill><patternFill patternType="solid"><fgColor rgb="FFE8EAEE"/></patternFill></fill>','<fill><patternFill patternType="solid"><fgColor rgb="FFE3EEFF"/></patternFill></fill>','<fill><patternFill patternType="solid"><fgColor rgb="FFFFE0B2"/></patternFill></fill>','<fill><patternFill patternType="solid"><fgColor rgb="FFEDE7F6"/></patternFill></fill>'],
   fmts:{gen:0,d2:164,d1:165}, xfs:[], map:{}};
 function st(o){ o=Object.assign({font:0,fill:"none",border:0,fmt:"gen",h:"",wrap:false},o||{});
   const k=JSON.stringify(o); if(XS.map[k]!=null) return XS.map[k];
@@ -1045,10 +1070,11 @@ function buildNippoSheet(){
   const r0=4; ["No","パレット残品","検査時刻","ロット","品番","品名","総数",...DEFS.map(d=>d[1]),"不良数","不良率","修正頻度","○","備考"].forEach((t,i)=>S.set(i,r0,t,H)); S.heights[r0]=32;
   let y=r0+1, tt=0, tn=0; const td={}; DEFK.forEach(k=>td[k]=0);
   const BB=st({border:1,h:"center",fill:"bari"}), BBL=st({border:1,h:"left",fill:"bari"}), BBW=st({border:1,h:"left",wrap:true,fill:"bari"}), BBT=st({font:1,border:1,h:"center",fill:"bari"}); let nb=0, nbn=0;
-  state.rows.forEach((r,i)=>{ if(!rowHas(r)) return; const n=ngOf(r), b=!!r.bari, B0=b?BB:B; if(b){ nb++; nbn+=n; } else tt+=num(r.total)||0; tn+=n;
-    S.set(0,y,i+1,B0); S.set(1,y,r.pal,r.pal==="NG"?NG:B0); S.set(2,y,(r.st||r.en)?`${r.st}〜${r.en}`:"",B0); S.set(3,y,r.lot,B0); S.set(4,y,r.hin+(r.hin&&!r.ok&&MIDX.length?" *":""),b?BBL:st({border:1,h:"left"})); S.set(5,y,r.name,B0); S.set(6,y,b?"バリ取り":r.total,b?BBT:B);
+  const BC=st({border:1,h:"center",fill:"cont",wrap:true}), BCL=st({border:1,h:"left",wrap:true,fill:"cont"});
+  state.rows.forEach((r,i)=>{ if(!rowHas(r)) return; const n=ngOf(r), b=!!r.bari, B0=b?BB:(r.contOf?BC:B); if(b){ nb++; nbn+=n; } else tt+=num(r.total)||0; tn+=n;
+    S.set(0,y,r.contOf?`${i+1}\n↪続き`:i+1,B0); if(r.contOf) S.heights[y]=30; S.set(1,y,r.pal,r.pal==="NG"?NG:B0); S.set(2,y,(r.st||r.en)?`${r.st}〜${r.en}`:"",B0); S.set(3,y,r.lot,B0); S.set(4,y,r.hin+(r.hin&&!r.ok&&MIDX.length?" *":""),b?BBL:st({border:1,h:"left"})); S.set(5,y,r.name,B0); S.set(6,y,b?"バリ取り":r.total,b?BBT:(r.contOf?st({font:1,border:1,h:"center",fill:"cont"}):B));
     DEFK.forEach((k,j)=>{ const v=num(r.d[k]); td[k]+=v||0; S.set(7+j,y,v||"",v?(k==="ware"?NG:WN):B0); });
-    const c=7+DEFK.length; S.set(c,y,n||"",n?NG:B0); const x=rateOf(r); S.set(c+1,y,b?"":(x==null?"":(Math.round(x*100)/100)+"%"),B0); S.set(c+2,y,r.freq,B0); S.set(c+3,y,fixTxt(r),B0); S.set(c+4,y,[b?"バリ取りのみ（検査なし）":"",r.short?"製品不足":"",r.mid?"検査途中（翌日に続く）":"",r.contOf?`${r.contNote||"前日"}の続き（前日まで${num(r.prevTot)||0}個）`:"",r.note||""].filter(Boolean).join("／"),b?BBW:BL); y++; });
+    const c=7+DEFK.length; S.set(c,y,n||"",n?NG:B0); const x=rateOf(r); S.set(c+1,y,b?"":(x==null?"":(Math.round(x*100)/100)+"%"),B0); S.set(c+2,y,r.freq,B0); S.set(c+3,y,fixTxt(r),B0); S.set(c+4,y,[b?"バリ取りのみ（検査なし）":"",r.short?"製品不足":"",r.mid?"検査途中（翌日に続く）":"",r.contOf?`↪ ${r.contNote||"前日"}の続き：前日まで${num(r.prevTot)||0}＋今日${num(r.total)||0}＝合計${(num(r.prevTot)||0)+(num(r.total)||0)}個`:"",r.note||""].filter(Boolean).join("／"),b?BBW:(r.contOf?BCL:BL)); y++; });
   const HS=st({font:1,border:1,h:"center",fill:"head"}); S.merge(0,y,5,y,"合計",HS); S.set(6,y,tt||"",HS); DEFK.forEach((k,j)=>S.set(7+j,y,td[k]||"",HS)); const c=7+DEFK.length;
   S.set(c,y,tn||"",HS); S.set(c+1,y,(tt+tn-nbn)?(Math.round((tn-nbn)/(tt+tn-nbn)*10000)/100)+"%":"",HS); S.merge(c+2,y,L,y,nb?`うちバリ取り ${nb} 件・不良 ${nbn}`:"",nb?st({font:1,border:1,h:"center",fill:"bari"}):HS); y+=2;
   S.merge(0,y,L,y,"その他作業",st({font:1,fill:"head",border:1})); y++;
@@ -1216,7 +1242,7 @@ async function carryOver(){ if(VIEW||carryBusy||!state||state.date!==todayStr()|
     applyCont(0,{date:prev,equip:e0,no:li+1,r:p});
   }catch(e){} finally{ carryBusy=false; } }
 function renderCont(){ const b=$("contBar"); if(!b||!state) return; const r=state.rows[sel]; b.hidden=!(r&&(r.contFrom||r.contOf)); if(r&&r.contFrom) b.textContent=`↪ 前日（${r.contNote||r.contFrom}）から続けて検査しています / Lanjutan kemarin`;
-  if(r&&r.contOf){ const pv=num(r.prevTot)||0, t=num(r.total); b.textContent=`↪ ${r.contNote||r.contOf} の続き：前日まで ${pv} 個 検査済み。今日検査した数だけ入れてください`+(t!=null?`（合計 ${pv+t} 個）`:""); } }
+  if(r&&r.contOf){ const pv=num(r.prevTot)||0, t=num(r.total); b.innerHTML=`↪ <u>前日の続き</u>（${esc(r.contNote||r.contOf)}）<br>前日まで <b>${pv}</b> 個 ＋ 今日 <b>${t==null?"？":t}</b> 個 ＝ 合計 <b>${t==null?"？":pv+t}</b> 個<br><small>総数には<b>今日検査した数だけ</b>入れてください / Isi jumlah hari ini saja</small>`; } }
 const Sync=(function(){
   const base=Object.assign({syncUrl:"",token:""},window.SUNA_CONFIG||{});
   let cfg=Object.assign({},base,LS.get(APP+":cfg",{}));
