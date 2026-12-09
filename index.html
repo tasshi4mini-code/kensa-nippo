@@ -199,6 +199,11 @@ label.sup input::placeholder{color:#e57373;font-weight:normal}
 .seg button.on-sel .id,.seg button.on-sel .kk{color:#e3e2ff}
 tr.sum td{background:#eef1f6;font-weight:bold}
 .hinwrap{position:relative}
+/* v37：現品票の写真（必須） */
+#gpBox:empty{display:none}.gpcam{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;margin-top:8px;padding:14px 10px;border:3px solid #5e35b1;border-radius:14px;background:#fff;color:#4527a0;font-size:19px;font-weight:bold;cursor:pointer;text-align:center}
+.gpcam input{display:none}.gpcam.need{background:#ede7f6;animation:gppulse 1.6s infinite}.gpcam .id{font-size:12px;font-weight:normal;color:#4527a0}@keyframes gppulse{50%{box-shadow:0 0 0 6px rgba(94,53,177,.25)}}
+.gpdone{display:flex;align-items:center;gap:10px;margin-top:8px;padding:8px 10px;border:2px solid #2e7d32;border-radius:12px;background:#e8f5e9;color:#1b5e20;font-weight:bold}.gpdone img{width:72px;height:54px;object-fit:cover;border-radius:6px;border:1px solid #999}
+.gpdone .sm{font-size:12px;font-weight:normal;color:#33691e}.gpdone .re{white-space:nowrap;margin-left:auto;font-size:14px;padding:8px 10px;border:2px solid #5e35b1;border-radius:10px;color:#4527a0;background:#fff;cursor:pointer}.gpdone .re input{display:none}
 .hin input{font-size:20px;font-weight:bold;letter-spacing:.5px;text-transform:uppercase}
 .sugg{position:absolute;left:0;right:0;top:100%;z-index:20;background:#fff;border:2px solid #3d3a8c;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18);max-height:340px;overflow-y:auto;margin-top:2px}
 .sugg .hd{font-size:13px;color:#fff;background:#3d3a8c;padding:6px 10px;font-weight:bold}
@@ -348,7 +353,7 @@ tr.bari td{background:#fff3e0}
           <div class="trange"><span class="tcell"><input type="time" data-k="st"><button data-now="st">今</button></span><b>〜</b><span class="tcell"><input type="time" data-k="en"><button data-now="en">今</button></span></div></div>
       </div>
       <div class="grid g-hin" style="margin-top:10px">
-        <div class="f hin"><span class="small">品番 <span class="id">Nomor produk</span> <span class="kk">ヒンバン</span></span><div class="hinwrap"><input data-k="hin" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="数文字打つと候補が出ます"><div class="sugg" hidden></div></div><div class="hinst" id="hinSt"></div></div>
+        <div class="f hin"><span class="small">品番 <span class="id">Nomor produk</span> <span class="kk">ヒンバン</span></span><div class="hinwrap"><input data-k="hin" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="数文字打つと候補が出ます"><div class="sugg" hidden></div></div><div class="hinst" id="hinSt"></div><div id="gpBox"></div></div>
         <label class="f">品名 <span class="id">Nama produk</span> <span class="kk">ヒンメイ</span><input data-k="name"></label>
       </div>
       <div class="lots" id="lotBox">
@@ -625,7 +630,7 @@ function renderEntry(){ const r=state.rows[sel];
     n.innerHTML="✂ バリ取りのみ（検査はしていない）：総数は入れなくてよい。バリ取り中に見つけた不良だけ入れてください / Hanya buang burr: masukkan cacat saja"; }
   document.querySelectorAll("#entryCard [data-k]").forEach(inp=>{ const k=inp.dataset.k; inp.value=r[k]||"";
     if(k==="lot"&&!r.lot){ const p=prevLot(sel); inp.placeholder=p?"前回 "+p:"例 C26-9-23"; } });
-  const [c,t]=hinStatus(r); $("hinSt").className="hinst "+c; $("hinSt").textContent=t; renderMiss(); renderSt();
+  const [c,t]=hinStatus(r); $("hinSt").className="hinst "+c; $("hinSt").textContent=t; renderMiss(); renderSt(); renderGp();
   renderLots(); renderDefs(); updateMarks(); }
 function prevLot(i){ for(let j=i-1;j>=0;j--){ const r=state.rows[j]; lotInit(r); if(r.lot1) return r.lot2||r.lot1; } return ""; }
 function renderLots(){ const r=state.rows[sel]; lotInit(r); const two=!!r.lot2||r.show2;
@@ -684,12 +689,12 @@ function askConfirm(msg){ return new Promise(res=>{ const d=$("dlgConfirm"); $("
 function nowHM(){ const d=new Date(); return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); }
 function selectRow(i){ hideSugg(); curLot=1; sel=(i+NR())%NR(); renderChips(); renderEntry(); renderTable(); }
 // ---- v26：総数・ロットが入っていない（不備）検査を、品番を赤くして知らせる。次の製品に移るときは警告 ----
-function missK(r){ if(!r||r.bari||r.contFrom||!String(r.hin||"").trim()) return []; const m=[]; if(num(r.total)==null) m.push("総数"); if(!String(r.lot||"").trim()&&!String(r.lot1||"").trim()) m.push("ロット"); return m; }
+function missK(r){ if(!r||r.bari||r.contFrom||!String(r.hin||"").trim()) return []; const m=[]; if(num(r.total)==null) m.push("総数"); if(!String(r.lot||"").trim()&&!String(r.lot1||"").trim()) m.push("ロット"); if(gpNeed(r)&&!r.gp) m.push("現品票の写真"); return m; }
 function missShow(i){ const r=state.rows[i]; if(!missK(r).length) return false; if(i!==sel) return true; return state.rows.some((x,j)=>j>i&&rowHas(x)); }   // 入力中の行は、あとの行に入力があるときだけ赤
 function missOthers(){ return state.rows.map((r,i)=>({i,r,m:missK(r)})).filter(x=>x.m.length&&x.i!==sel); }
 function renderMiss(){ if(!state) return; const r=state.rows[sel], m=missK(r), red=missShow(sel);
   hinInp.classList.toggle("missin",red); let n=$("missNote"); if(!n){ n=document.createElement("div"); n.id="missNote"; $("hinSt").after(n); }
-  n.className="missnote"+(red?"":" soft"); n.hidden=!m.length; n.innerHTML=m.length?`⚠ ${m.join("・")}が入っていません<small>${m.map(x=>x==="総数"?"Jumlah total":"Lot").join("・")} belum diisi</small>`:"";
+  n.className="missnote"+(red?"":" soft"); n.hidden=!m.length; n.innerHTML=m.length?`⚠ ${m.join("・")}が入っていません<small>${m.map(x=>x==="総数"?"Jumlah total":x==="ロット"?"Lot":"Foto label").join("・")} belum diisi</small>`:"";
   const O=missOthers(), b=$("missBar"); b.hidden=!O.length||VIEW;
   b.innerHTML=O.length?`⚠ 不備があります：`+O.map(x=>`<button type="button" data-mi="${x.i}">検査${x.i+1} ${esc(x.r.hin)}（${x.m.join("・")}）</button>`).join(""):""; }
 $("missBar").addEventListener("click",e=>{ const b=e.target.closest("[data-mi]"); if(b){ selectRow(+b.dataset.mi); window.scrollTo({top:$("entryCard").offsetTop-70,behavior:"smooth"}); } });
@@ -703,7 +708,7 @@ const _selectRow=selectRow;
 //   ロットの未入力・総数（入数）の未入力 → 移れない
 //   ロットが検査日より後 → 移れない ／ その日にこの品番の造型の記録がない → 「直す」か「現品票どおり」
 //   入り数マスターと違う：多い → 直すまで移れない ／ 少ない → 検査途中・製品不足・端数（パレット内残品NG）を選ぶ
-function askChoice(title,html,btns){ return new Promise(res=>{ const d=$("dlgChk"); $("ckT").innerHTML=title; $("ckB").innerHTML=html;
+function askChoice(title,html,btns,onopen){ return new Promise(res=>{ const d=$("dlgChk"); $("ckT").innerHTML=title; $("ckB").innerHTML=html; if(onopen) setTimeout(onopen,0);
   $("ckBtns").innerHTML=btns.map(b=>`<button data-ck="${b.k}" class="${b.c||""}">${b.l}${b.s?`<br><small>${b.s}</small>`:""}</button>`).join("");
   const done=v=>{ d.onclose=null; if(d.open) d.close(); res(v); }; $("ckBtns").onclick=$("ckB").onclick=e=>{ const b=e.target.closest("[data-ck]"); if(b) done(b.dataset.ck); }; d.onclose=()=>{ if(!d.open) done("back"); }; d.showModal(); }); }   // v33：前のダイアログの閉じる知らせで次のが閉じないように
 function goField(k){ const el=document.querySelector(`#entryCard [data-k="${k}"]`)||document.querySelector(k==="lot"?'[data-lotv="1"]':'[data-lt="1"]'); if(el){ el.scrollIntoView({block:"center"}); try{ el.focus(); }catch(e){} } }
@@ -730,6 +735,10 @@ async function checkRow(i){ const r=state.rows[i]; if(VIEW||!r||r.bari||r.contFr
         const c=await pickCont(i,LL,t,n); if(!c) return await checkRow(i); linkCont(i,c); return c.pv+t>=n?true:await checkRow(i); }
       if(k==="mid"||k==="short"){ r.short=k==="short"; r.mid=k==="mid"; if(!r.en) r.en=nowHM(); } else if(k==="ng") r.pal="NG";
       touchRow(i); renderEntry(); refreshLight(); toast(k==="mid"?"⏸ 検査途中にしました":k==="short"?"📦 製品不足にしました":"パレット内残品を「NG」（端数）にしました"); } }
+  // v37：現品票の写真（必須）。撮るまで次へ進めない
+  if(gpNeed(r)&&!r.gp){ const k=await askChoice("📷 現品票の写真を撮ってください",`${who}<br>現品票（品番・ロットが見えるように）を撮ってから次へ進みます。<br><span class="id">Wajib foto label produk (nomor produk &amp; lot terlihat)</span>`+
+      `<label class="gpcam need">📷 現品票の写真を撮る<span class="id">Foto label produk</span><input type="file" accept="image/*" capture="environment" id="gpDlgIn"></label><button data-ck="shot" hidden></button>`,[{k:"back",l:"もどる",s:"Kembali"}],()=>{ $("gpDlgIn").onchange=async e=>{ const f=e.target.files[0]; if(!f) return; await gpTake(i,f); const b=document.querySelector('#dlgChk [data-ck="shot"]'); if(b) b.click(); }; });
+    if(k!=="shot"||!r.gp) return false; }
   return true; }
 selectRow=async function(i){ const to=(i+NR())%NR();
   if(!VIEW&&to!==sel&&!(await checkRow(sel))){ renderMiss(); return; }
@@ -906,6 +915,41 @@ $("btnCont").onclick=async()=>{ if(VIEW||needInsp()) return; const i=sel, r=stat
   if(!L.length){ await askChoice("見つかりません",`${esc(r.hin)} で「検査途中」のまま続きが入っていない検査は、${CONT_DAYS}日前までにありません。<br><span class="id">Tidak ditemukan</span>`,[{k:"back",l:"OK",c:"pri"}]); return; }
   const c=await pickCont(i,L,t,n); if(!c) return;
   if(rowHasExcept(r)) linkCont(i,c); else applyCont(i,c); };
+// ==== v37：現品票の写真（必須）。スマホでは撮って送るだけ。照合は管理者画面で行う ====
+// 写真の送り先（Apps Script「見積書の文字認識」）は、管理者画面から検査日報の共有設定（_global / gpcfg）に入る
+let GPC=LS.get(APP+":gpcfg",null);
+const GP_FROM=(()=>{ let d=LS.get(APP+":gpFrom",null); if(!d||!d.d){ d={d:todayStr(),hm:nowHM()}; LS.set(APP+":gpFrom",d); } return d; })();   // この端末でこの版を使い始めたときから必須（それより前に始めた検査はのぞく）
+function gpNeed(r){ if(!(r&&!r.bari&&!r.contFrom&&String(r.hin||"").trim()&&state&&!VIEW)) return false; if(state.date<GP_FROM.d) return false; if(state.date===GP_FROM.d&&r.st&&r.st<GP_FROM.hm) return false; return true; }
+async function loadGpCfg(){ if(!Sync.on()||navigator.onLine===false) return; try{ const c=Sync.getCfg();
+    const u=c.syncUrl+(c.syncUrl.includes("?")?"&":"?")+new URLSearchParams({action:"load",token:c.token,date:"_global",equip:"gpcfg"});
+    const j=await (await fetch(u,{redirect:"follow"})).json(); const it=(j.items||[]).find(x=>x.type==="gpcfg"); if(it&&it.raw&&it.raw.url){ GPC=it.raw; LS.set(APP+":gpcfg",GPC); gpFlush(); } }catch(e){} }
+function gpShrink(file,max,q){ return new Promise((res,rej)=>{ const url=URL.createObjectURL(file), im=new Image(); im.onload=()=>{ const k=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight)), cv=document.createElement("canvas"); cv.width=Math.round(im.naturalWidth*k); cv.height=Math.round(im.naturalHeight*k);
+    const g=cv.getContext("2d"); g.drawImage(im,0,0,cv.width,cv.height); URL.revokeObjectURL(url); res(cv.toDataURL("image/jpeg",q)); }; im.onerror=()=>{ URL.revokeObjectURL(url); rej(new Error("写真を読めません")); }; im.src=url; }); }
+async function gpTake(i,file){ if(VIEW||needInsp()) return; const r=state.rows[i]; try{ toast("📷 写真を保存しています…");
+    const big=await gpShrink(file,1600,0.82), th=await gpShrink(file,200,0.55), ts=Date.now();
+    r.gp={ts,at:nowHM(),th,up:false}; await idbSet(`gp|${state.date}|${state.equip}|${i}|${ts}`,{data:big.split(",")[1],date:state.date,equip:state.equip,no:i+1,ts,hin:r.hin});
+    touchRow(i); renderEntry(); refreshLight(); toast("📷 現品票の写真を撮りました / Foto tersimpan"); gpFlush(); }
+  catch(e){ toast("写真を保存できませんでした："+(e.message||e)); } }
+async function idbKeys(){ try{ const db=await idb(); return await new Promise(res=>{ const q=db.transaction("kv").objectStore("kv").getAllKeys(); q.onsuccess=()=>res(q.result||[]); q.onerror=()=>res([]); }); }catch(e){ return []; } }
+async function idbDel(k){ try{ const db=await idb(); await new Promise(res=>{ const t=db.transaction("kv","readwrite"); t.objectStore("kv").delete(k); t.oncomplete=res; t.onerror=res; }); }catch(e){} }
+let gpBusy=false;
+async function gpFlush(){ if(gpBusy||!GPC||!GPC.url||navigator.onLine===false) return; gpBusy=true;
+  try{ const keys=(await idbKeys()).filter(k=>String(k).startsWith("gp|"));
+    for(const k of keys){ const v=await idbGet(k); if(!v){ await idbDel(k); continue; }
+      // 同じ行で撮り直したときは、古い写真は送らない
+      if(state&&v.date===state.date&&v.equip===state.equip){ const r=state.rows[v.no-1]; if(r&&r.gp&&r.gp.ts!==v.ts){ await idbDel(k); continue; } }
+      const j=await (await fetch(GPC.url,{method:"POST",body:JSON.stringify({token:GPC.token,action:"photo",data:v.data,mime:"image/jpeg",date:v.date,equip:v.equip,no:v.no,ts:v.ts,hin:v.hin}),redirect:"follow"})).json();
+      if(!j.ok) throw new Error(j.error||"error"); await idbDel(k);
+      if(state&&v.date===state.date&&v.equip===state.equip){ const r=state.rows[v.no-1]; if(r&&r.gp&&r.gp.ts===v.ts){ r.gp.up=true; touchRow(v.no-1); if(v.no-1===sel) renderGp(); } } } }
+  catch(e){} finally{ gpBusy=false; } }
+function renderGp(){ const box=$("gpBox"); if(!box||!state) return; const r=state.rows[sel];
+  if(!gpNeed(r)&&!(r&&r.gp)){ box.innerHTML=""; return; }
+  if(!r.gp){ box.innerHTML=`<label class="gpcam need">📷 現品票の写真を撮る（必須）<span class="id">Wajib foto label produk</span><input type="file" accept="image/*" capture="environment" data-gpin="1"></label>`; }
+  else box.innerHTML=`<div class="gpdone">${r.gp.th?`<img src="${r.gp.th}" alt="">`:""}<div>📷 現品票 撮影ずみ ${esc(r.gp.at||"")}<br><span class="sm">${r.gp.up?"送信ずみ ✓ / Terkirim":"送信待ち（電波が戻ると送ります）/ Menunggu kirim"}</span></div>${VIEW?"":`<label class="re">撮り直す<input type="file" accept="image/*" capture="environment" data-gpin="1"></label>`}</div>`;
+  const inp=box.querySelector("[data-gpin]"); if(inp) inp.onchange=e=>{ const f=e.target.files[0]; if(f) gpTake(sel,f); e.target.value=""; }; }
+window.addEventListener("online",()=>setTimeout(gpFlush,1500));
+setInterval(()=>{ if(document.visibilityState==="visible") gpFlush(); },120000);
+setInterval(()=>{ if(document.visibilityState==="visible") loadGpCfg(); },30*60*1000);
 // 日付・作業者の切り替え
 function switchDay(){ const d=$("date").value, q=$("equip").value; if(!d||!q) return; load(d,q); sel=Math.max(0,state.rows.findIndex(r=>!rowHas(r))); renderAll(); PEND=[]; renderPend(); setTimeout(loadPend,1200); setTimeout(()=>{ if(state) contAll(state.date).catch(()=>{}); },1800); Promise.resolve(Sync.pull()).then(carryOver); }
 $("date").addEventListener("change",switchDay);
@@ -1437,7 +1481,7 @@ sel=Math.max(0,state.rows.findIndex(r=>!rowHas(r)));
 renderAll();
 if(VIEW){ $("viewBadge").hidden=false; document.title="検査日報（閲覧用）"; document.querySelectorAll("#entryCard input,#entryCard textarea,.card input").forEach(el=>el.readOnly=true); }
 if(!VIEW&&!inspList().length) setTimeout(()=>toast("「設定」→「検査員の名前」で5人の名前を登録してください"),800);
-Sync.status(); Sync.flush().then(()=>Sync.pull()).then(()=>{ if(!/[?&]export=/.test(location.search)){ carryOver(); loadPack(); loadInspSeen(); setTimeout(loadPend,1500); setTimeout(()=>{ if(state) contAll(state.date).catch(()=>{}); },2500); } }); Sync.loadMaster(false);
+Sync.status(); Sync.flush().then(()=>Sync.pull()).then(()=>{ if(!/[?&]export=/.test(location.search)){ carryOver(); loadPack(); loadGpCfg(); setTimeout(gpFlush,3000); loadInspSeen(); setTimeout(loadPend,1500); setTimeout(()=>{ if(state) contAll(state.date).catch(()=>{}); },2500); } }); Sync.loadMaster(false);
 const EXP={csv:()=>csvRows(), master:async()=>{ await Sync.loadMaster(true); await SysM.load(); }, load:(d,q)=>load(d,q), empty:()=>!state.rows.some(rowHas)&&!liveEvents().length&&!liveWorks().length, name:()=>"検査日報_"+state.equip.replace(/[\\/:*?"<>|（）() ]/g,"")+"_"+state.date.replace(/-/g,"")+".xlsx"};
 // ---- 自動Excel出力（URL末尾に ?export=開始日..終了日 を付けて開くと、その期間の日報Excelを作って画面に埋め込む）----
 (async function(){
