@@ -555,7 +555,7 @@ function normalize(s){ const b=blankState(s.date,s.equip); s=Object.assign(b,s);
   s.rows=Array.from({length:Math.max(MINR,(s.rows||[]).length)},(_,i)=>normRow((s.rows||[])[i])); ensureRows(s);
   s.events=(s.events||[]).map(e=>Object.assign({id:uid(),u:1,start:"",end:"",person:"",content:"",action:""},e));
   s.works=(s.works||[]).map(w=>Object.assign({id:uid(),u:1,start:"",end:"",work:"",proc:"",test:false,memo:""},w)); return s; }
-function load(date,equip){ state=normalize(LS.get(APP+":day:"+date+"|"+equip,null)||blankState(date,equip)); }
+function load(date,equip){ state=normalize(LS.get(APP+":day:"+date+"|"+equip,null)||blankState(date,equip)); try{ lateSnap(); }catch(e){} }
 function NR(){ return state.rows.length; }
 // 最後の記録に入力が入ったら、自動で4つふやす
 function ensureRows(s){ s=s||state; let add=false; while(rowHas(s.rows[s.rows.length-1])){ for(let k=0;k<ADDR;k++) s.rows.push(blankRow()); add=true; } return add; }
@@ -950,6 +950,31 @@ function renderGp(){ const box=$("gpBox"); if(!box||!state) return; const r=stat
 window.addEventListener("online",()=>setTimeout(gpFlush,1500));
 setInterval(()=>{ if(document.visibilityState==="visible") gpFlush(); },120000);
 setInterval(()=>{ if(document.visibilityState==="visible") loadGpCfg(); },30*60*1000);
+// ==== v38：前の日の日報を、次の日の7時より後に変えたら管理者に知らせる（Excel と合わなくなるため）====
+const LATE={snap:null,key:"",rec:LS.get(APP+":late",{}),told:{}};
+const LATE_F={hin:"品番",name:"品名",lot:"ロット",lot1:"ロット1",lot2:"ロット2",t1:"ロット1の数",t2:"ロット2の数",total:"総数",st:"開始",en:"終了",pal:"パレット内残品",freq:"修正頻度",note:"備考",bari:"バリ取り",short:"製品不足",mid:"検査途中",d:"不良",d1:"ロット1の不良",d2:"ロット2の不良",fix:"修正"};
+function lateIs(date){ if(!date) return false; const t=new Date(date+"T07:00:00"); t.setDate(t.getDate()+1); return Date.now()>=t.getTime(); }
+function lateSnap(){ try{ if(!state) return; LATE.key=state.date+"|"+state.equip; LATE.snap={rows:JSON.parse(JSON.stringify(state.rows)),confirmBy:state.confirmBy}; }catch(e){} }
+const lateV=(k,v)=>{ if(v==null||v==="") return ""; if(typeof v==="boolean") return v?"あり":""; if(typeof v==="object"){ const o=Object.entries(v).filter(([a,b])=>b&&b!=="0"); return o.map(([a,b])=>(DEFL&&DEFL[a]?DEFL[a]:FIXL[a]||a)+(b===true?"":b)).join("・"); } return String(v); };
+function lateMark(type,ref){ try{ if(VIEW||!state||!lateIs(state.date)) return; if(!LATE.snap||LATE.key!==state.date+"|"+state.equip) return;
+  let key, no=0, hin="", ch=[];
+  if(type==="row"){ const i=+ref, r=state.rows[i], o=LATE.snap.rows[i]||{}; no=i+1; hin=r.hin||o.hin||""; key="row"+i;
+    Object.keys(LATE_F).forEach(k=>{ const a=lateV(k,o[k]), b=lateV(k,r[k]); if(a!==b) ch.push({k,l:LATE_F[k],f:a,t:b}); }); LATE.snap.rows[i]=JSON.parse(JSON.stringify(r)); if(!r.lot2&&!o.lot2){ const T=ch.find(c=>c.k==="total"); ch=ch.filter(c=>!(c.k==="t1"&&T&&c.f===T.f&&c.t===T.t)&&!(c.k==="lot1"&&ch.some(x=>x.k==="lot"&&x.f===c.f&&x.t===c.t))); } }
+  else if(type==="header"){ key="header"; const a=LATE.snap.confirmBy||"", b=state.confirmBy||""; if(a!==b) ch.push({k:"confirmBy",l:"記録確認",f:a,t:b}); LATE.snap.confirmBy=b; }
+  else { key=type; ch.push({k:type,l:type==="event"||type==="ev"?"異常/変化点":"その他作業",f:"",t:"変更"}); }
+  if(!ch.length) return;
+  const id=`${state.date}|${state.equip}|${key}`, now=Date.now(), old=LATE.rec[id]; const m={}; (old?old.ch:[]).forEach(c=>m[c.k]=c); ch.forEach(c=>{ if(m[c.k]) m[c.k].t=c.t; else m[c.k]=c; });
+  const raw={date:state.date,equip:state.equip,key,no,hin,ch:Object.values(m).filter(c=>c.f!==c.t||!c.k.match(/^[a-z]/)),first:old?old.first:now,at:now,seen:false,u:now};
+  LATE.rec[id]=raw; LS.set(APP+":late",LATE.rec); lateSend(id);
+  if(!LATE.told[state.date+"|"+state.equip]){ LATE.told[state.date+"|"+state.equip]=1; const md=state.date.slice(5).replace("-","/");
+    setTimeout(()=>askChoice("⚠ 前の日の日報を変更しました",`${md} の日報は、次の日の7時に Excel に出力ずみです。<br>変更すると Excel と合わなくなるので、<b>管理者に知らせました</b>。<br><span class="id">Laporan kemarin diubah setelah jam 7. Admin sudah diberi tahu.</span>`,[{k:"ok",l:"わかりました",s:"OK",c:"pri"}]),50); } }catch(e){} }
+async function lateSend(id){ const raw=LATE.rec[id]; if(!raw||!Sync.on()) return; try{ const c=Sync.getCfg(), mon=new Date().toISOString().slice(0,7);
+    const j=await (await fetch(c.syncUrl,{method:"POST",body:JSON.stringify({token:c.token,ops:[{type:"late",date:"_late",equip:mon,ref:id,u:raw.u,raw}]}),redirect:"follow"})).json();
+    if(j&&j.ok!==false&&LATE.rec[id]&&LATE.rec[id].u===raw.u){ LATE.rec[id].sent=1; LS.set(APP+":late",LATE.rec); } }catch(e){} }
+function lateRetry(){ Object.keys(LATE.rec).forEach(id=>{ const r=LATE.rec[id]; if(!r.sent) lateSend(id); else if(Date.now()-r.at>3*864e5){ delete LATE.rec[id]; } }); LS.set(APP+":late",LATE.rec); }
+function lateInit(){ const q0=Sync.queue, p0=Sync.pull; Sync.queue=function(t,ref){ const r=q0.apply(this,arguments); lateMark(t,ref); return r; };
+  Sync.pull=function(){ const r=p0.apply(this,arguments); Promise.resolve(r).then(()=>lateSnap()); return r; };
+  window.addEventListener("online",()=>setTimeout(lateRetry,2000)); setInterval(lateRetry,5*60*1000); setTimeout(lateRetry,4000); }
 // 日付・作業者の切り替え
 function switchDay(){ const d=$("date").value, q=$("equip").value; if(!d||!q) return; load(d,q); sel=Math.max(0,state.rows.findIndex(r=>!rowHas(r))); renderAll(); PEND=[]; renderPend(); setTimeout(loadPend,1200); setTimeout(()=>{ if(state) contAll(state.date).catch(()=>{}); },1800); Promise.resolve(Sync.pull()).then(carryOver); }
 $("date").addEventListener("change",switchDay);
@@ -1481,7 +1506,7 @@ sel=Math.max(0,state.rows.findIndex(r=>!rowHas(r)));
 renderAll();
 if(VIEW){ $("viewBadge").hidden=false; document.title="検査日報（閲覧用）"; document.querySelectorAll("#entryCard input,#entryCard textarea,.card input").forEach(el=>el.readOnly=true); }
 if(!VIEW&&!inspList().length) setTimeout(()=>toast("「設定」→「検査員の名前」で5人の名前を登録してください"),800);
-Sync.status(); Sync.flush().then(()=>Sync.pull()).then(()=>{ if(!/[?&]export=/.test(location.search)){ carryOver(); loadPack(); loadGpCfg(); setTimeout(gpFlush,3000); loadInspSeen(); setTimeout(loadPend,1500); setTimeout(()=>{ if(state) contAll(state.date).catch(()=>{}); },2500); } }); Sync.loadMaster(false);
+lateInit(); Sync.status(); Sync.flush().then(()=>Sync.pull()).then(()=>{ if(!/[?&]export=/.test(location.search)){ carryOver(); loadPack(); loadGpCfg(); setTimeout(gpFlush,3000); loadInspSeen(); setTimeout(loadPend,1500); setTimeout(()=>{ if(state) contAll(state.date).catch(()=>{}); },2500); } }); Sync.loadMaster(false);
 const EXP={csv:()=>csvRows(), master:async()=>{ await Sync.loadMaster(true); await SysM.load(); }, load:(d,q)=>load(d,q), empty:()=>!state.rows.some(rowHas)&&!liveEvents().length&&!liveWorks().length, name:()=>"検査日報_"+state.equip.replace(/[\\/:*?"<>|（）() ]/g,"")+"_"+state.date.replace(/-/g,"")+".xlsx"};
 // ---- 自動Excel出力（URL末尾に ?export=開始日..終了日 を付けて開くと、その期間の日報Excelを作って画面に埋め込む）----
 (async function(){
