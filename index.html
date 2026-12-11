@@ -736,7 +736,7 @@ async function checkRow(i){ const r=state.rows[i]; if(VIEW||!r||r.bari||r.contFr
       if(k==="mid"||k==="short"){ r.short=k==="short"; r.mid=k==="mid"; if(!r.en) r.en=nowHM(); } else if(k==="ng") r.pal="NG";
       touchRow(i); renderEntry(); refreshLight(); toast(k==="mid"?"⏸ 検査途中にしました":k==="short"?"📦 製品不足にしました":"パレット内残品を「NG」（端数）にしました"); } }
   // v37：現品票の写真（必須）。撮るまで次へ進めない
-  if(gpNeed(r)&&!r.gp){ const k=await askChoice("📷 現品票の写真を撮ってください",`${who}<br>現品票（品番・ロットが見えるように）を撮ってから次へ進みます。<br><span class="id">Wajib foto label produk (nomor produk &amp; lot terlihat)</span>`+
+  if(gpNeed(r)&&!r.gp){ const k=await askChoice("📷 現品票の写真を撮ってください",`${who}<br>現品票（品番・ロットが見えるように）を撮ってから次へ進みます。<br><b>📏 現品票が画面いっぱいになるように、まっすぐ・明るく・ピントを合わせて</b><br><span class="id">Wajib foto label produk (nomor produk &amp; lot terlihat). Foto dekat, lurus, terang.</span>`+
       `<label class="gpcam need">📷 現品票の写真を撮る<span class="id">Foto label produk</span><input type="file" accept="image/*" capture="environment" id="gpDlgIn"></label><button data-ck="shot" hidden></button>`,[{k:"back",l:"もどる",s:"Kembali"}],()=>{ $("gpDlgIn").onchange=async e=>{ const f=e.target.files[0]; if(!f) return; await gpTake(i,f); const b=document.querySelector('#dlgChk [data-ck="shot"]'); if(b) b.click(); }; });
     if(k!=="shot"||!r.gp) return false; }
   return true; }
@@ -926,7 +926,8 @@ async function loadGpCfg(){ if(!Sync.on()||navigator.onLine===false) return; try
 function gpShrink(file,max,q){ return new Promise((res,rej)=>{ const url=URL.createObjectURL(file), im=new Image(); im.onload=()=>{ const k=Math.min(1,max/Math.max(im.naturalWidth,im.naturalHeight)), cv=document.createElement("canvas"); cv.width=Math.round(im.naturalWidth*k); cv.height=Math.round(im.naturalHeight*k);
     const g=cv.getContext("2d"); g.drawImage(im,0,0,cv.width,cv.height); URL.revokeObjectURL(url); res(cv.toDataURL("image/jpeg",q)); }; im.onerror=()=>{ URL.revokeObjectURL(url); rej(new Error("写真を読めません")); }; im.src=url; }); }
 async function gpTake(i,file){ if(VIEW||needInsp()) return; const r=state.rows[i]; try{ toast("📷 写真を保存しています…");
-    const big=await gpShrink(file,1600,0.82), th=await gpShrink(file,200,0.55), ts=Date.now();
+    const big=await gpShrink(file,2400,0.86)   // v39：文字を読みやすく（大きめ）
+    , th=await gpShrink(file,200,0.55), ts=Date.now();
     r.gp={ts,at:nowHM(),th,up:false}; await idbSet(`gp|${state.date}|${state.equip}|${i}|${ts}`,{data:big.split(",")[1],date:state.date,equip:state.equip,no:i+1,ts,hin:r.hin});
     touchRow(i); renderEntry(); refreshLight(); toast("📷 現品票の写真を撮りました / Foto tersimpan"); gpFlush(); }
   catch(e){ toast("写真を保存できませんでした："+(e.message||e)); } }
@@ -944,7 +945,7 @@ async function gpFlush(){ if(gpBusy||!GPC||!GPC.url||navigator.onLine===false) r
   catch(e){} finally{ gpBusy=false; } }
 function renderGp(){ const box=$("gpBox"); if(!box||!state) return; const r=state.rows[sel];
   if(!gpNeed(r)&&!(r&&r.gp)){ box.innerHTML=""; return; }
-  if(!r.gp){ box.innerHTML=`<label class="gpcam need">📷 現品票の写真を撮る（必須）<span class="id">Wajib foto label produk</span><input type="file" accept="image/*" capture="environment" data-gpin="1"></label>`; }
+  if(!r.gp){ box.innerHTML=`<label class="gpcam need">📷 現品票の写真を撮る（必須）<span class="id">Wajib foto label produk</span><span class="id" style="color:#555">画面いっぱいに・まっすぐ・明るく / Dekat, lurus, terang</span><input type="file" accept="image/*" capture="environment" data-gpin="1"></label>`; }
   else box.innerHTML=`<div class="gpdone">${r.gp.th?`<img src="${r.gp.th}" alt="">`:""}<div>📷 現品票 撮影ずみ ${esc(r.gp.at||"")}<br><span class="sm">${r.gp.up?"送信ずみ ✓ / Terkirim":"送信待ち（電波が戻ると送ります）/ Menunggu kirim"}</span></div>${VIEW?"":`<label class="re">撮り直す<input type="file" accept="image/*" capture="environment" data-gpin="1"></label>`}</div>`;
   const inp=box.querySelector("[data-gpin]"); if(inp) inp.onchange=e=>{ const f=e.target.files[0]; if(f) gpTake(sel,f); e.target.value=""; }; }
 window.addEventListener("online",()=>setTimeout(gpFlush,1500));
