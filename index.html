@@ -1156,7 +1156,18 @@ const sysDate=d=>String(d||"").replace(/-/g,"/");
 
 // v16：生産管理システムに取り込む CSV（作業者＝検査担当 11、2つ目の作業者＝検査者の社員番号、不良はコード＋個数）
 const SYS_DEF={kake:110,dakon:111,suna:112,hari:113,yaki:114,ire:115,kata:116,ware:117,yuzakai:118,hike:119,oshi:120,ikobu:121,shima:122};
-function csvRows(){ const out=[["検査日","作業者","品番コード","品番","品名","ロット","作業者","良品数",...DEFS.flatMap(d=>["コード",d[1]]),"ロット1","ロット1総数","ロット2","ロット2総数"]];
+// v40：生産管理システムの「検査作業日報」の形。1行＝1ロット（ロットが2つの行は2行に分ける）。ロットは 261108（造型日の年月日6けた）。不良は項目ごとの個数
+const CSV_DEF=[["カケ","kake"],["ダコン","dakon"],["砂カミ","suna"],["張り気","hari"],["焼き付き","yaki"],["入れ干し","ire"],["型ズレ","kata"],["割れ","ware"],["湯境","yuzakai"],["ヒケ","hike"],["押し込み","oshi"],["鋳コブ・バリ","ikobu"],["島落ち","shima"],["修正ミス",""],["その他",""]];
+const csvLot=l=>{ const d=dateFromLot(l); return d?d.slice(2).replace(/-/g,""):String(l||""); };
+function csvRows(){ const out=[["検査日","作業者","品ｺｰﾄﾞ","品番","品名","ロット","作業者","良品数",...CSV_DEF.map(x=>x[0]),"コメント","異常内容","処理","処理担当"]];
+  const who=SysM.emp(state.equip);
+  state.rows.forEach(r=>{ if(!rowHas(r)) return; if(r.bari&&!ngOf(r)) return; lotInit(r); syncLot(r); const s=SysM.hin(r.hin)||{};
+    const line=(lot,good,d)=>out.push([sysDate(state.date),11,s.code||"",s.hin||r.hin,s.name||r.name||"",csvLot(lot),who,good,...CSV_DEF.map(([,k])=>{ const n=k&&d?num(d[k]):null; return n?n:""; }),r.note||"","","",""]);
+    const two=!!r.lot2, d1=two?(r.d1||r.d||{}):r.d||{}, d2=two?(r.d2||{}):null;
+    if(r.bari){ line(r.lot1||r.lot,0,d1); if(two) line(r.lot2,0,d2); return; }   // バリ取りのみ：良品数 0、不良だけ
+    if(two){ line(r.lot1,num(r.t1)||0,d1); line(r.lot2,num(r.t2)||0,d2); } else line(r.lot1||r.lot,num(r.total)||0,d1); });
+  return out; }
+function csvRowsOld(){ const out=[["検査日","作業者","品番コード","品番","品名","ロット","作業者","良品数",...DEFS.flatMap(d=>["コード",d[1]]),"ロット1","ロット1総数","ロット2","ロット2総数"]];
   const who=SysM.emp(state.equip);
   state.rows.forEach(r=>{ if(!rowHas(r)) return; if(r.bari&&!ngOf(r)) return; lotInit(r); syncLot(r);
     const d=r.lot2?(()=>{ const s=blankD(), a=r.d1||r.d||{}, b=r.d2||{}; DEFK.forEach(k=>{ const x=(num(a[k])||0)+(num(b[k])||0); s[k]=x?String(x):""; }); return s; })():r.d;
