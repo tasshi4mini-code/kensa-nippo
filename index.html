@@ -536,9 +536,15 @@ async function loadInspSeen(){ try{ if(!Sync.on()) return; const d=new Date(), m
 let MASTER=LS.get(APP+":master",{rows:[],at:0});
 function normHin(s){ return String(s||"").replace(/[！-～]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/[\s\-_‐－ー―・.\/]/g,"").toUpperCase(); }
 let MIDX=[];
-function buildIdx(){ MIDX=(MASTER.rows||[]).filter(m=>m.hin).map(m=>Object.assign({},m,{n:normHin(m.hin)})); }
+function buildIdx(){ MIDX=(MASTER.rows||[]).filter(m=>m.hin).map(m=>{ const n=normHin(m.hin); return Object.assign({},m,{n,k:hinKey(n)}); }); }
 buildIdx();
-function mFind(hin){ const n=normHin(hin); return n?MIDX.find(m=>m.n===n)||null:null; }
+// 品番の互換：0のちがい（RD02331B＝RD2331B）・末尾のちがい（-00／-000・-01 などの1〜3文字）は、マスターで1つに決まれば同じ品番とみなす
+function hinKey(n){ return String(n||"").replace(/^RD0+(?=\d)/,"RD"); }
+function mFind(hin){ const n=normHin(hin); if(!n) return null; let m=MIDX.find(x=>x.n===n); if(m) return m;
+  const k=hinKey(n); let c=MIDX.filter(x=>x.k===k); if(c.length===1) return c[0];
+  if(k.length>=6){ c=MIDX.filter(x=>(x.k.startsWith(k)&&x.k.length-k.length<=3)||(x.k.length>=6&&k.startsWith(x.k)&&k.length-x.k.length<=3)); if(c.length===1) return c[0];
+    const k2=k.replace(/0+$/,""); if(k2.length>=6){ c=MIDX.filter(x=>x.k.replace(/0+$/,"")===k2); if(c.length===1) return c[0]; } }
+  return null; }
 function suggest(q){ const n=normHin(q); if(n.length<2) return [];
   const pre=[], mid=[]; MIDX.forEach(m=>{ const i=m.n.indexOf(n); if(i===0) pre.push(m); else if(i>0) mid.push(m); });
   const byLen=(a,b)=>a.n.length-b.n.length||a.n.localeCompare(b.n); return pre.sort(byLen).concat(mid.sort(byLen)).slice(0,8); }
@@ -680,7 +686,9 @@ function renderEvents(){
      <label class="f">担当 <span class="id">yang bertanggung</span><input data-ek="person" value="${esc(e.person)}" ${VIEW?"readonly":""}></label>
      <button data-del="${i}" style="align-self:end">削除</button>
    </div>`).join(""); }
-function renderAll(){ renderHeader(); renderChips(); renderEntry(); renderTable(); renderWorks(); renderEvents(); }
+// 品番マスターが変わって、前に「マスターにない」になった品番も、今のマスター（互換あり）で見つかれば登録ありにする
+function reOk(){ if(!state||!MIDX.length) return; (state.rows||[]).forEach(r=>{ if(!r||!r.hin||r.ok||(typeof isSeki==="function"&&isSeki(r.hin))) return; const m=mFind(r.hin); if(m){ r.ok=true; if(!r.name) r.name=m.name||""; } }); }
+function renderAll(){ reOk(); renderHeader(); renderChips(); renderEntry(); renderTable(); renderWorks(); renderEvents(); }
 function refreshLight(){ renderChips(); renderTable(); updateMarks(); }
 function toast(m){ const t=$("toast"); t.textContent=m; t.classList.add("show"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("show"),2600); }
 function askConfirm(msg){ return new Promise(res=>{ const d=$("dlgConfirm"); $("cfMsg").textContent=msg;
