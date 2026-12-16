@@ -565,8 +565,10 @@ function hinEq(a,b){ const s=x=>String(x||"").replace(/[=＝].*$/,""); a=s(a); b
   return al(a).some(h=>{ const n=normHin(h); return n===b||hinKey(n)===kb; })||al(b).some(h=>{ const n=normHin(h); return n===a||hinKey(n)===ka; }); }
 function zGet(o,n){ if(!o) return 0; if(o[n]) return o[n]; let s=0; Object.keys(o).forEach(k=>{ if(k!=="_at"&&hinEq(k,n)) s+=o[k]||0; }); return s; }
 function suggest(q){ const n=normHin(q); if(n.length<2) return [];
-  const pre=[], mid=[]; MIDX.forEach(m=>{ const i=m.n.indexOf(n); if(i===0) pre.push(m); else if(i>0) mid.push(m); });
-  const byLen=(a,b)=>a.n.length-b.n.length||a.n.localeCompare(b.n); return pre.sort(byLen).concat(mid.sort(byLen)).slice(0,8); }
+  // 頭の RD（RD0）は読まず、そのあとの数字から予測する（「2362」→ RD2362A-000・RD02362A-010）
+  const st=x=>x.replace(/^RD0*/,""), qs=st(n)||n;
+  const pre=[], pre2=[], mid=[]; MIDX.forEach(m=>{ const s=st(m.n), i=m.n.indexOf(n); if(i===0||s.startsWith(qs)) pre.push(m); else if(i>0&&/^[A-Z]+$/.test(m.n.slice(0,i))) pre2.push(m); else if(i>0||s.indexOf(qs)>0) mid.push(m); });
+  const byLen=(a,b)=>st(a.n).length-st(b.n).length||st(a.n).localeCompare(st(b.n)); return pre.sort(byLen).concat(pre2.sort(byLen),mid.sort(byLen)).slice(0,8); }
 
 function todayStr(){ const d=new Date(); if(d.getHours()<5) d.setDate(d.getDate()-1); return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10); }
 function defaultEquip(){ const l=LS.get(APP+":last",{}).equip; return (l&&l!=="未設定")?l:"未設定"; }
