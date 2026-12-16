@@ -556,6 +556,14 @@ function mFind(hin){ const n=normHin(hin); if(!n) return null; let m=MIDX.find(x
   if(k.length>=6){ c=MIDX.filter(x=>(x.k.startsWith(k)&&x.k.length-k.length<=3)||(x.k.length>=6&&k.startsWith(x.k)&&k.length-x.k.length<=3)); if(c.length===1) return c[0];
     const k2=k.replace(/0+$/,""); if(k2.length>=6){ c=MIDX.filter(x=>x.k.replace(/0+$/,"")===k2); if(c.length===1) return c[0]; } }
   return null; }
+// v44：造型日報のロットを探すときの品番の互換（マスターが変わって名前が少しちがう品番も同じとみなす）
+//  =SG などの後ろをのぞく・RD0→RD・末尾1〜3文字のちがい・末尾の0のちがい・生産管理システムの対応（87組）
+function hinEq(a,b){ const s=x=>String(x||"").replace(/[=＝].*$/,""); a=s(a); b=s(b); if(!a||!b) return false; if(a===b) return true;
+  const ka=hinKey(a), kb=hinKey(b); if(ka===kb) return true;
+  if(ka.length>=6&&kb.length>=6){ if((ka.startsWith(kb)&&ka.length-kb.length<=3)||(kb.startsWith(ka)&&kb.length-ka.length<=3)) return true; const za=ka.replace(/0+$/,""), zb=kb.replace(/0+$/,""); if(za.length>=6&&za===zb) return true; }
+  const al=x=>{ let v=HALIAS[x]||HALIAS[hinKey(x)]||[]; return Array.isArray(v)?v:[v]; };
+  return al(a).some(h=>{ const n=normHin(h); return n===b||hinKey(n)===kb; })||al(b).some(h=>{ const n=normHin(h); return n===a||hinKey(n)===ka; }); }
+function zGet(o,n){ if(!o) return 0; if(o[n]) return o[n]; let s=0; Object.keys(o).forEach(k=>{ if(k!=="_at"&&hinEq(k,n)) s+=o[k]||0; }); return s; }
 function suggest(q){ const n=normHin(q); if(n.length<2) return [];
   const pre=[], mid=[]; MIDX.forEach(m=>{ const i=m.n.indexOf(n); if(i===0) pre.push(m); else if(i>0) mid.push(m); });
   const byLen=(a,b)=>a.n.length-b.n.length||a.n.localeCompare(b.n); return pre.sort(byLen).concat(mid.sort(byLen)).slice(0,8); }
@@ -1293,7 +1301,7 @@ var LotHelp=(function(){
   async function lotsOf(n){ const lc=lotsCache[n]; if(lc&&Date.now()-lc.at<5*60*1000) return lc.list;
     const out=[], today=ymdL(new Date()), stop=shift(today,-DEEP); let m=today.slice(0,7);
     while(out.length<NLOT&&m>=stop.slice(0,7)){ const ds=(await zMonthAll(m)).filter(d=>d<=today&&d>=stop).sort().reverse();
-      for(const d of ds){ const o=ZP[d]||{}; if(o[n]&&out.length<NLOT) out.push({d,qty:o[n]}); } m=prevM(m); }
+      for(const d of ds){ const o=ZP[d]||{}, q=zGet(o,n); if(q&&out.length<NLOT) out.push({d,qty:q}); } m=prevM(m); }
     lotsCache[n]={at:Date.now(),list:out}; return out; }
   // 検査：品番・ロットごとの検査数の合計（この画面の日報はこの端末の入力を使う）
   let kList={}, kDay={};
@@ -1309,7 +1317,7 @@ var LotHelp=(function(){
   async function inspected(n,ld,skipSel){ let sum=0; const today=ymdL(new Date()), months=[]; { let [y,m]=ld.slice(0,7).split("-").map(Number); const end=today.slice(0,7); for(let k=0;k<24;k++){ const mm=`${y}-${String(m).padStart(2,"0")}`; months.push(mm); if(mm>=end) break; m++; if(m>12){ m=1; y++; } } }
     const L=[]; for(const m of (await Promise.all(months.map(kMonth)))) for(const x of m){ if(x.date<ld) continue; if(x.date===state.date&&x.equip===state.equip) continue; L.push(x); }
     const R=await pool(L.map(x=>()=>kLoad(x.date,x.equip)),6);
-    R.forEach(rows=>(rows||[]).forEach(r=>{ if(!r||normHin(r.hin)!==n) return; rowLots(r).forEach(([l,q])=>{ if(dateFromLot(l)===ld) sum+=q||0; }); }));
+    R.forEach(rows=>(rows||[]).forEach(r=>{ if(!r||!hinEq(normHin(r.hin),n)) return; rowLots(r).forEach(([l,q])=>{ if(dateFromLot(l)===ld) sum+=q||0; }); }));
     state.rows.forEach((r,i)=>{ if(i===skipSel||!r||normHin(r.hin)!==n) return; rowLots(r).forEach(([l,q])=>{ if(dateFromLot(l)===ld) sum+=q||0; }); });
     return sum; }
   let seq=0; const ngShown=new WeakMap();
@@ -1324,7 +1332,7 @@ var LotHelp=(function(){
         :`<div class="lch" style="color:#b00020">直近${DEEP}日の造型日報にこの品番がありません。現品票のロットを確認してください</div>`;
       // 造型数と検査数
       const msgs=[]; let lv="ok";
-      for(const [l,q] of rowLots(r)){ const ld=dateFromLot(l); if(!ld) continue; if(ld>lotMax()){ msgs.push(`⚠ ロット ${esc(l)}（${md(ld)}）は検査日より後の日付です。ロットを直してください`); lv="ng"; continue; } let o=await zDay(ld); if(my!==seq) return; if(!o[n]){ o=await zDay(ld,true); if(my!==seq) return; } const made=o[n]||0;
+      for(const [l,q] of rowLots(r)){ const ld=dateFromLot(l); if(!ld) continue; if(ld>lotMax()){ msgs.push(`⚠ ロット ${esc(l)}（${md(ld)}）は検査日より後の日付です。ロットを直してください`); lv="ng"; continue; } let o=await zDay(ld); if(my!==seq) return; if(!zGet(o,n)){ o=await zDay(ld,true); if(my!==seq) return; } const made=zGet(o,n);
         if(!made){ msgs.push(`⚠ ロット ${esc(l)}（${md(ld)}）にこの品番の造型の記録がありません。ロットを確認してください`); if(lv!=="ng") lv="warn"; continue; }
         const others=await inspected(n,ld,sel); if(my!==seq) return; const tot=others+(q||0);
         if(tot>made){ msgs.push(`⚠ 検査数が造型数を超えています：ロット ${esc(l)}　造型 ${made}個 ／ 検査 ${tot}個（不良を含む。この検査 ${q||0}個を含む・${tot-made}個多い）`); lv="ng"; }
@@ -1341,7 +1349,7 @@ var LotHelp=(function(){
   setTimeout(prefetch,2500); document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") setTimeout(prefetch,1500); });
   let tm=null; function later(){ clearTimeout(tm); tm=setTimeout(render,400); }
   // v32：その日にその品番を造型したか（造型日報）。わからないときは null
-  async function made(hin,ld){ try{ const n=normHin(hin); let o=await Promise.race([zDay(ld),new Promise(r=>setTimeout(()=>r(null),6000))]); if(!o) return null; if(!o[n]&&Date.now()-(o._at||0)>60000&&(o._at||0)<new Date(shift(ld,3)+"T00:00:00").getTime()){ const o2=await Promise.race([zDay(ld,true),new Promise(r=>setTimeout(()=>r(null),5000))]); if(o2) o=o2; } return o[n]||0; }catch(e){ return null; } }
+  async function made(hin,ld){ try{ const n=normHin(hin); let o=await Promise.race([zDay(ld),new Promise(r=>setTimeout(()=>r(null),6000))]); if(!o) return null; if(!zGet(o,n)&&Date.now()-(o._at||0)>60000&&(o._at||0)<new Date(shift(ld,3)+"T00:00:00").getTime()){ const o2=await Promise.race([zDay(ld,true),new Promise(r=>setTimeout(()=>r(null),5000))]); if(o2) o=o2; } return zGet(o,n); }catch(e){ return null; } }
   return {render:later,made};
 })();
 
@@ -1351,7 +1359,7 @@ async function loadPack(){ if(!Sync.on()||navigator.onLine===false) return; try{
     const u=c.syncUrl+(c.syncUrl.includes("?")?"&":"?")+new URLSearchParams({action:"load",token:c.token,date:"_global",equip:"pack"});
     const j=await (await fetch(u,{redirect:"follow"})).json(); if(!j.ok) return; const it=(j.items||[]).find(x=>x.type==="pack");
     if(it&&it.raw&&it.raw.rows){ PACK={rows:it.raw.rows,at:it.raw.at||Date.now()}; LS.set(APP+":pack",PACK); renderPack(); } }catch(e){} }
-function packOf(hin){ const n=normHin(hin); return n?(PACK.rows||{})[n]||null:null; }
+function packOf(hin){ const n=normHin(hin); if(!n) return null; const R=PACK.rows||{}; if(R[n]) return R[n]; const c=Object.keys(R).filter(k=>hinEq(k,n)); return c.length===1?R[c[0]]:null; }   // v44：名前が少しちがっても
 const packWarned=new WeakMap();
 function renderPack(){ const box=$("packNote"); if(!box||!state) return; const r=state.rows[sel]; if(!r||r.bari||!r.hin||!Object.keys(PACK.rows||{}).length){ box.innerHTML=""; box.className="packnote"; return; }
   const p=packOf(r.hin); if(!p){ box.className="packnote"; box.innerHTML=`入り数マスターにない品番です（入り数の確認はできません）`; return; }
