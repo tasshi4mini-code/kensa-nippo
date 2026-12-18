@@ -563,6 +563,18 @@ function hinEq(a,b){ const s=x=>String(x||"").replace(/[=＝].*$/,""); a=s(a); b
   if(ka.length>=6&&kb.length>=6){ if((ka.startsWith(kb)&&ka.length-kb.length<=3)||(kb.startsWith(ka)&&kb.length-ka.length<=3)) return true; const za=ka.replace(/0+$/,""), zb=kb.replace(/0+$/,""); if(za.length>=6&&za===zb) return true; }
   const al=x=>{ let v=HALIAS[x]||HALIAS[hinKey(x)]||[]; return Array.isArray(v)?v:[v]; };
   return al(a).some(h=>{ const n=normHin(h); return n===b||hinKey(n)===kb; })||al(b).some(h=>{ const n=normHin(h); return n===a||hinKey(n)===ka; }); }
+// v46：品名（H＝ハブ・R＝リング など頭の文字）… 検査日報の品番マスター → 造型日報の品番マスター → 前に入れた品名。大文字で出す
+var ZNM=(function(){ try{ return JSON.parse(localStorage.getItem("znm")||"null")||{at:0,m:{}}; }catch(e){ return {at:0,m:{}}; } })();
+var NMP=(function(){ try{ return JSON.parse(localStorage.getItem("nmpast")||"{}")||{}; }catch(e){ return {}; } })();
+(function(){ if(Date.now()-(ZNM.at||0)<6*3600e3) return; fetch("/zokei-nippo/config.js",{cache:"no-store"}).then(r=>r.text()).then(t=>{ const w={}; new Function("window",t)(w); const c=w.SUNA_CONFIG||{}; if(!c.syncUrl) return null;
+  return fetch(c.syncUrl+(c.syncUrl.includes("?")?"&":"?")+new URLSearchParams({action:"master",token:c.token||""}),{redirect:"follow"}).then(r=>r.json()); }).then(j=>{ if(!j||!j.rows) return; const m={};
+  j.rows.forEach(r=>{ if(r&&r.hin&&String(r.name||"").trim()) m[normHin(r.hin)]=String(r.name).trim(); }); ZNM={at:Date.now(),m}; try{ localStorage.setItem("znm",JSON.stringify(ZNM)); }catch(e){}
+  if(typeof state!=="undefined"&&state&&typeof renderAll==="function") renderAll(); }).catch(()=>{}); })();
+const nmF=v=>{ v=String(v||"").normalize("NFKC").trim(); if(!v) return ""; if(/ハブ/.test(v)) return "H"; if(/リング/.test(v)) return "R"; return v.toUpperCase(); };
+function nmOf(hin,mName){ let v=nmF(mName); if(v) return v; const n=normHin(hin); if(!n) return "";
+  const look=M=>{ if(M[n]) return M[n]; const c=Object.keys(M).filter(k=>hinEq(k,n)); return c.length===1?M[c[0]]:""; };
+  return nmF(look(ZNM.m||{}))||nmF(look(NMP)); }
+function nmRemember(hin,name){ const n=normHin(hin), v=nmF(name); if(!n||!v||NMP[n]===v) return; NMP[n]=v; try{ localStorage.setItem("nmpast",JSON.stringify(NMP)); }catch(e){} }
 function zGet(o,n){ if(!o) return 0; if(o[n]) return o[n]; let s=0; Object.keys(o).forEach(k=>{ if(k!=="_at"&&hinEq(k,n)) s+=o[k]||0; }); return s; }
 function suggest(q){ const n=normHin(q); if(n.length<2) return [];
   // 頭の RD（RD0）は読まず、そのあとの数字から予測する（「2362」→ RD2362A-000・RD02362A-010）
@@ -708,7 +720,8 @@ function renderEvents(){
      <button data-del="${i}" style="align-self:end">削除</button>
    </div>`).join(""); }
 // 品番マスターが変わって、前に「マスターにない」になった品番も、今のマスター（互換あり）で見つかれば登録ありにする
-function reOk(){ if(!state||!MIDX.length) return; (state.rows||[]).forEach(r=>{ if(!r||!r.hin||r.ok||(typeof isSeki==="function"&&isSeki(r.hin))) return; const m=mFind(r.hin); if(m){ r.ok=true; if(!r.name) r.name=m.name||""; } }); }
+function reOk(){ if(!state||!MIDX.length) return; (state.rows||[]).forEach(r=>{ if(!r||!r.hin||r.ok||(typeof isSeki==="function"&&isSeki(r.hin))) return; const m=mFind(r.hin); if(m){ r.ok=true; if(!r.name) r.name=nmOf(m.hin,m.name); } });
+  (state.rows||[]).forEach(r=>{ if(!r||!r.hin) return; if(!r.name){ const v=nmOf(r.hin,""); if(v) r.name=v; } else nmRemember(r.hin,r.name); }); }
 function renderAll(){ reOk(); renderHeader(); renderChips(); renderEntry(); renderTable(); renderWorks(); renderEvents(); }
 function refreshLight(){ renderChips(); renderTable(); updateMarks(); }
 function toast(m){ const t=$("toast"); t.textContent=m; t.classList.add("show"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("show"),2600); }
@@ -781,9 +794,9 @@ const hinInp=document.querySelector('#entryCard input[data-k="hin"]'), suggBox=d
 function showSugg(q){ const list=suggest(q); sugg={list,act:0};
   if(!MIDX.length&&normHin(q).length>=2){ suggBox.innerHTML=`<div class="hd">品番マスターが読み込まれていません</div><div class="small" style="padding:10px">設定 →「マスターを読み直す」を押すか、ネットにつながる場所で開き直してください。</div>`; suggBox.hidden=false; return; }
   if(!list.length){ hideSugg(); return; }
-  suggBox.innerHTML=`<div class="hd">この品番ですか？ <span style="font-weight:normal">Apakah nomor ini?</span></div>`+list.map((m,x)=>`<button data-pick="${x}" class="${x===0?"act":""}"><b>${esc(m.hin)}</b>　${esc(m.name||"")}</button>`).join(""); suggBox.hidden=false; }
+  suggBox.innerHTML=`<div class="hd">この品番ですか？ <span style="font-weight:normal">Apakah nomor ini?</span></div>`+list.map((m,x)=>`<button data-pick="${x}" class="${x===0?"act":""}"><b>${esc(m.hin)}</b>　${esc(nmOf(m.hin,m.name))}</button>`).join(""); suggBox.hidden=false; }
 function hideSugg(){ suggBox.hidden=true; suggBox.innerHTML=""; sugg={list:[],act:0}; }
-function pickMaster(m){ const r=state.rows[sel]; r.hin=m.hin; r.name=m.name||""; r.ok=true; hideSugg(); touchRow(sel); renderEntry(); refreshLight();
+function pickMaster(m){ const r=state.rows[sel]; r.hin=m.hin; r.name=nmOf(m.hin,m.name); r.ok=true; hideSugg(); touchRow(sel); renderEntry(); refreshLight();
   if(m.check) toast("⚠ 確認ポイント："+m.check); }
 function tryAutoConfirm(){ const r=state.rows[sel]; if(r.ok||!r.hin) return; const m=mFind(r.hin); if(m) pickMaster(m); }
 hinInp.addEventListener("input",()=>{ if(VIEW) return; const r=state.rows[sel]; r.hin=hinInp.value.toUpperCase(); r.ok=false; const [c,t]=hinStatus(r); $("hinSt").className="hinst "+c; $("hinSt").textContent=t; showSugg(r.hin); touchRow(sel); renderChips(); renderTable(); renderMiss(); missStartWarn(); clearTimeout(window.__acT); window.__acT=setTimeout(askCont,1200); });
@@ -797,7 +810,7 @@ hinInp.addEventListener("focus",()=>{ if(window.innerWidth<760) setTimeout(()=>{
 $("chips").addEventListener("click",e=>{ const b=e.target.closest(".chip"); if(b) selectRow(+b.dataset.i); });
 $("tbody").addEventListener("click",e=>{ const tr=e.target.closest("tr[data-i]"); if(tr){ selectRow(+tr.dataset.i); $("entryCard").scrollIntoView({behavior:"smooth",block:"start"}); } });
 document.querySelectorAll("#entryCard [data-k]").forEach(inp=>{ if(inp.dataset.k==="hin") return;
-  inp.addEventListener("input",()=>{ if(VIEW) return; const r=state.rows[sel], k=inp.dataset.k; r[k]=k==="lot"?inp.value.toUpperCase():inp.value.trim(); if(k==="name") r.ok=r.ok&&true;
+  inp.addEventListener("input",()=>{ if(VIEW) return; const r=state.rows[sel], k=inp.dataset.k; r[k]=k==="lot"||k==="name"?inp.value.toUpperCase().trim():inp.value.trim(); if(k==="name"){ r.ok=r.ok&&true; nmRemember(r.hin,r[k]); }
     if(k==="total"&&r.total&&!r.st){ r.st=nowHM(); document.querySelector('#entryCard input[data-k="st"]').value=r.st; }
     touchRow(sel); refreshLight(); });
   if(inp.dataset.k==="lot") inp.addEventListener("focus",()=>{ const r=state.rows[sel]; if(!r.lot&&!VIEW){ const p=prevLot(sel); if(p){ r.lot=p; inp.value=p; inp.select(); touchRow(sel); refreshLight(); } } });
@@ -1358,9 +1371,10 @@ var LotHelp=(function(){
 // ---- v14：入り数マスター（毎朝、パソコンが「パレット・入り数」のExcelから送ってくる）----
 let PACK=LS.get(APP+":pack",{rows:{},at:0});
 async function loadPack(){ if(!Sync.on()||navigator.onLine===false) return; try{ const c=Sync.getCfg();
-    const u=c.syncUrl+(c.syncUrl.includes("?")?"&":"?")+new URLSearchParams({action:"load",token:c.token,date:"_global",equip:"pack"});
-    const j=await (await fetch(u,{redirect:"follow"})).json(); if(!j.ok) return; const it=(j.items||[]).find(x=>x.type==="pack");
-    if(it&&it.raw&&it.raw.rows){ PACK={rows:it.raw.rows,at:it.raw.at||Date.now()}; LS.set(APP+":pack",PACK); renderPack(); } }catch(e){} }
+    const U=eq=>c.syncUrl+(c.syncUrl.includes("?")?"&":"?")+new URLSearchParams({action:"load",token:c.token,date:"_global",equip:eq});
+    const [j,j2]=await Promise.all([fetch(U("pack"),{redirect:"follow"}).then(r=>r.json()),fetch(U("packman"),{redirect:"follow"}).then(r=>r.json()).catch(()=>null)]); if(!j.ok) return; const it=(j.items||[]).find(x=>x.type==="pack");
+    const mn=j2&&j2.ok?(j2.items||[]).find(x=>x.type==="packman"):null;   // v47：管理者画面で手入力した入り数（こちらが優先）
+    if(it&&it.raw&&it.raw.rows){ const rows=Object.assign({},it.raw.rows); if(mn&&mn.raw&&mn.raw.rows) Object.entries(mn.raw.rows).forEach(([k,v])=>{ if(v&&v.n) rows[k]=v; }); PACK={rows,at:it.raw.at||Date.now()}; LS.set(APP+":pack",PACK); renderPack(); } }catch(e){} }
 function packOf(hin){ const n=normHin(hin); if(!n) return null; const R=PACK.rows||{}; if(R[n]) return R[n]; const c=Object.keys(R).filter(k=>hinEq(k,n)); return c.length===1?R[c[0]]:null; }   // v44：名前が少しちがっても
 const packWarned=new WeakMap();
 function renderPack(){ const box=$("packNote"); if(!box||!state) return; const r=state.rows[sel]; if(!r||r.bari||!r.hin||!Object.keys(PACK.rows||{}).length){ box.innerHTML=""; box.className="packnote"; return; }
@@ -2363,6 +2377,39 @@ setTimeout(checkForce,15000); setInterval(checkForce,FORCE);
 document.addEventListener("visibilitychange",function(){ if(!document.hidden){ checkSW(); checkFile(); checkForce(); if(want&&!busy()) reloadNow(); } });
 try{ if(sessionStorage.getItem("au:did")){ sessionStorage.removeItem("au:did"); ls(LSK,String(Date.now())); } }catch(e){}
 window.__auForceSeen=function(at){ ls(LSK,String(at)); };   // 管理者画面で押したときは、その画面は読み直さない
+})();
+</script>
+<style>.hsys small.hsys-o{font-size:.72em;font-weight:normal;color:#78909c;margin-left:2px;white-space:nowrap}</style>
+<script>
+// 正式品番（生産管理システムの品番）を画面に出す … CSV と同じ対応（生産管理システム_対応表）で、日報の品番を正式品番に置きかえ、元の品番を小さく残す
+//   例）RD4075A-010 → RD04075A-011（RD4075A-010）。入力欄・保存する品番はそのまま（表示だけ）
+(function(){
+  var LSK="hsys1", MAP={}, AT=0;
+  try{ var o=JSON.parse(localStorage.getItem(LSK)||"null"); if(o&&o.m){ MAP=o.m; AT=o.at||0; } }catch(e){}
+  var N=function(s){ return String(s||"").normalize("NFKC").toUpperCase().replace(/[^A-Z0-9=]/g,""); };
+  var E=function(s){ return String(s).replace(/[&<>"]/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); };
+  window.hsysOf=function(h){ return MAP[N(h)]||""; };
+  function load(){ if(Date.now()-AT<6*3600e3&&Object.keys(MAP).length) return;
+    fetch("/kensa-nippo/config.js",{cache:"no-store"}).then(function(r){ return r.text(); }).then(function(t){ var w={}; new Function("window",t)(w); var c=w.SUNA_CONFIG||{}; if(!c.syncUrl) return null;
+      return fetch(c.syncUrl+(c.syncUrl.indexOf("?")>=0?"&":"?")+"action=load&token="+encodeURIComponent(c.token||"")+"&date=_global&equip=sysm",{redirect:"follow"}).then(function(r){ return r.json(); }); })
+    .then(function(j){ if(!j) return; var L=(j.items||[]).filter(function(x){ return x.type==="sysm"&&x.raw; }), b=L.filter(function(x){ return x.ref==="sysm"; })[0]; if(!b) return; var m={};
+      L.forEach(function(x){ if(x.ref!=="sysm"&&x.raw.at===b.raw.at) Object.assign(m,x.raw.m||{}); }); var M={};
+      Object.keys(b.raw.map||{}).forEach(function(app){ var code=b.raw.map[app], s=code&&m[code]; if(!s||!s[0]) return; var sys=String(s[0]).trim(); if(sys&&N(sys)!==N(app)) M[N(app)]=sys; });
+      MAP=M; AT=Date.now(); try{ localStorage.setItem(LSK,JSON.stringify({at:AT,m:M})); }catch(e){} run(document.body); }).catch(function(){}); }
+  var SKIP={SCRIPT:1,STYLE:1,TEXTAREA:1,INPUT:1,SELECT:1,OPTION:1,DATALIST:1,TITLE:1,CANVAS:1,SVG:1};
+  var RE=/[A-Za-z0-9０-９Ａ-Ｚａ-ｚ][A-Za-z0-9０-９Ａ-Ｚａ-ｚ\-－=＝]{4,}/g;
+  function fix(tn){ var t=tn.nodeValue; if(!t||t.length<5) return; var p=tn.parentNode; if(!p||SKIP[p.nodeName]) return;
+    if(p.closest&&p.closest(".hsys,[contenteditable],input,textarea,select,.nohsys")) return;
+    var hit=false, out="", last=0; t.replace(RE,function(w,i){ var s=MAP[N(w)]; if(s){ hit=true; out+=E(t.slice(last,i))+'<span class="hsys">'+E(s)+'<small class="hsys-o">（'+E(w)+'）</small></span>'; last=i+w.length; } return w; });
+    if(!hit) return; out+=E(t.slice(last)); var sp=document.createElement("span"); sp.innerHTML=out; var f=document.createDocumentFragment(); while(sp.firstChild) f.appendChild(sp.firstChild); p.replaceChild(f,tn); }
+  function run(root){ if(!root||!Object.keys(MAP).length) return; if(root.nodeType===3){ fix(root); return; } if(root.nodeType!==1||SKIP[root.nodeName]) return;
+    var w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,null), a=[], n; while((n=w.nextNode())) a.push(n); a.forEach(fix); }
+  var Q=[], T=0; function later(){ if(T) return; T=setTimeout(function(){ T=0; var q=Q; Q=[]; q.forEach(run); },60); }
+  // Excel の「日報」シートの品番も「正式品番（元の品番）」にする
+  function patchSheet(){ try{ if(typeof Sheet==="function"&&Sheet.prototype&&Sheet.prototype.set&&!Sheet.prototype.__hs){ var o=Sheet.prototype.set;
+    Sheet.prototype.set=function(c,r,v,s){ if(this.name==="日報"&&typeof v==="string"&&Object.keys(MAP).length) v=v.replace(RE,function(w){ var x=MAP[N(w)]; return x?x+"（"+w+"）":w; }); return o.call(this,c,r,v,s); }; Sheet.prototype.__hs=1; } }catch(e){} }
+  function start(){ patchSheet(); run(document.body); new MutationObserver(function(ms){ ms.forEach(function(m){ if(m.type==="characterData") Q.push(m.target); else m.addedNodes.forEach(function(x){ Q.push(x); }); }); later(); }).observe(document.body,{childList:true,subtree:true,characterData:true}); load(); }
+  if(document.readyState==="loading") document.addEventListener("DOMContentLoaded",start); else start();
 })();
 </script>
 </body>
